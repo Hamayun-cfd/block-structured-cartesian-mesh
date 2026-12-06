@@ -11,6 +11,7 @@ PROGRAM test_mesh_decomposition
   CALL TestInvalidNesting()
   CALL TestRefinementBalanceViolation()
   CALL TestAutomaticBalancing()
+  CALL TestLevelAwareBalancing()
   WRITE(*,'(A)') "All automatic mesh-decomposition tests passed."
 
 CONTAINS
@@ -304,6 +305,159 @@ CONTAINS
     WRITE(*,'(A,I0,A,I0)') "PASS: automatic 2:1 balancing: cells before=", &
       n_unbalanced,", after=",n_balanced
   END SUBROUTINE TestAutomaticBalancing
+
+
+  SUBROUTINE TestLevelAwareBalancing()
+    TYPE(MeshConfig) :: cfg
+    TYPE(RefinementRegionType) :: regions13(4),regions24(6)
+    TYPE(BlockType), ALLOCATABLE :: blocks(:)
+    TYPE(InterfaceType), ALLOCATABLE :: interfaces(:)
+    INTEGER :: b,i,j,expected_level,n_global
+    LOGICAL :: ok
+    CHARACTER(LEN=256) :: message
+    REAL(dp) :: x,y,tol
+
+    tol=1.0E-10_dp
+    cfg%xmin=0.0_dp; cfg%xmax=16.0_dp
+    cfg%ymin=0.0_dp; cfg%ymax=16.0_dp
+    cfg%base_nx=16; cfg%base_ny=16
+    cfg%refinement_ratio=2
+    cfg%auto_balance=.TRUE.
+
+    ! Level-1 embedded patch inside a level-3 background. The level-2 and
+    ! level-1 nested patches in the lower-left satisfy the region hierarchy;
+    ! the separate level-1 island exercises level-1-cell-based promotion.
+    regions13(1)%level=3
+    regions13(1)%xmin=0.0_dp; regions13(1)%xmax=16.0_dp
+    regions13(1)%ymin=0.0_dp; regions13(1)%ymax=16.0_dp
+    regions13(2)%level=2
+    regions13(2)%xmin=2.0_dp; regions13(2)%xmax=6.0_dp
+    regions13(2)%ymin=2.0_dp; regions13(2)%ymax=6.0_dp
+    regions13(3)%level=1
+    regions13(3)%xmin=3.0_dp; regions13(3)%xmax=5.0_dp
+    regions13(3)%ymin=3.0_dp; regions13(3)%ymax=5.0_dp
+    regions13(4)%level=1
+    regions13(4)%xmin=10.0_dp; regions13(4)%xmax=12.0_dp
+    regions13(4)%ymin=10.0_dp; regions13(4)%ymax=12.0_dp
+
+    CALL GenerateBlocksFromRegions(cfg,regions13,blocks,ok,message)
+    CALL Require(ok,"Level-1/level-3 embedded-patch balancing: "//TRIM(message))
+    CALL AssignGlobalIDs(blocks,n_global)
+    CALL BuildBlockConnectivity(blocks,interfaces,b)
+    CALL ValidateRefinementTransitions(blocks,interfaces,ok,message)
+    CALL Require(ok,"Level-1/level-3 balance validation: "//TRIM(message))
+
+    DO b=1,SIZE(blocks)
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          x=blocks(b)%xc(i,j)
+          y=blocks(b)%yc(i,j)
+          expected_level=ExpectedLevel13(x,y,tol)
+          CALL Require(blocks(b)%level==expected_level, &
+            "Level-1/level-3 case promoted outside the required level-1-cell buffer.")
+        END DO
+      END DO
+    END DO
+    WRITE(*,'(A)') "PASS: level-aware promotion for a level-1/level-3 transition."
+
+    ! Level-2 embedded patch inside a level-4 background. The nested
+    ! level-3/2/1 patch in the lower-left satisfies the hierarchy; the
+    ! separate level-2 patch exercises level-2-cell-based promotion.
+    regions24(1)%level=4
+    regions24(1)%xmin=0.0_dp; regions24(1)%xmax=16.0_dp
+    regions24(1)%ymin=0.0_dp; regions24(1)%ymax=16.0_dp
+    regions24(2)%level=3
+    regions24(2)%xmin=2.0_dp; regions24(2)%xmax=6.0_dp
+    regions24(2)%ymin=2.0_dp; regions24(2)%ymax=6.0_dp
+    regions24(3)%level=2
+    regions24(3)%xmin=3.0_dp; regions24(3)%xmax=5.0_dp
+    regions24(3)%ymin=3.0_dp; regions24(3)%ymax=5.0_dp
+    regions24(4)%level=1
+    regions24(4)%xmin=3.5_dp; regions24(4)%xmax=4.5_dp
+    regions24(4)%ymin=3.5_dp; regions24(4)%ymax=4.5_dp
+    regions24(5)%level=2
+    regions24(5)%xmin=9.0_dp; regions24(5)%xmax=13.0_dp
+    regions24(5)%ymin=9.0_dp; regions24(5)%ymax=13.0_dp
+    regions24(6)%level=1
+    regions24(6)%xmin=10.0_dp; regions24(6)%xmax=12.0_dp
+    regions24(6)%ymin=10.0_dp; regions24(6)%ymax=12.0_dp
+
+    CALL GenerateBlocksFromRegions(cfg,regions24,blocks,ok,message)
+    CALL Require(ok,"Level-2/level-4 embedded-patch balancing: "//TRIM(message))
+    CALL AssignGlobalIDs(blocks,n_global)
+    CALL BuildBlockConnectivity(blocks,interfaces,b)
+    CALL ValidateRefinementTransitions(blocks,interfaces,ok,message)
+    CALL Require(ok,"Level-2/level-4 balance validation: "//TRIM(message))
+
+    DO b=1,SIZE(blocks)
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          x=blocks(b)%xc(i,j)
+          y=blocks(b)%yc(i,j)
+          expected_level=ExpectedLevel24(x,y,tol)
+          CALL Require(blocks(b)%level==expected_level, &
+            "Level-2/level-4 case promoted outside the required level-2-cell buffer.")
+        END DO
+      END DO
+    END DO
+    WRITE(*,'(A)') "PASS: level-aware promotion for a level-2/level-4 transition."
+  END SUBROUTINE TestLevelAwareBalancing
+
+
+  PURE INTEGER FUNCTION ExpectedLevel13(x,y,tol) RESULT(level)
+    REAL(dp), INTENT(IN) :: x,y,tol
+    IF (x>=10.0_dp-tol .AND. x<12.0_dp-tol .AND. &
+        y>=10.0_dp-tol .AND. y<12.0_dp-tol) THEN
+      level=1
+    ELSE IF (((x>=9.5_dp-tol .AND. x<10.0_dp-tol) .OR. &
+              (x>=12.0_dp-tol .AND. x<12.5_dp-tol)) .AND. &
+             y>=10.0_dp-tol .AND. y<12.0_dp-tol) THEN
+      level=2
+    ELSE IF (((y>=9.5_dp-tol .AND. y<10.0_dp-tol) .OR. &
+              (y>=12.0_dp-tol .AND. y<12.5_dp-tol)) .AND. &
+             x>=10.0_dp-tol .AND. x<12.0_dp-tol) THEN
+      level=2
+    ELSE IF (x>=3.0_dp-tol .AND. x<5.0_dp-tol .AND. &
+             y>=3.0_dp-tol .AND. y<5.0_dp-tol) THEN
+      level=1
+    ELSE IF (x>=2.0_dp-tol .AND. x<6.0_dp-tol .AND. &
+             y>=2.0_dp-tol .AND. y<6.0_dp-tol) THEN
+      level=2
+    ELSE
+      level=3
+    END IF
+  END FUNCTION ExpectedLevel13
+
+
+  PURE INTEGER FUNCTION ExpectedLevel24(x,y,tol) RESULT(level)
+    REAL(dp), INTENT(IN) :: x,y,tol
+    IF (x>=10.0_dp-tol .AND. x<12.0_dp-tol .AND. &
+        y>=10.0_dp-tol .AND. y<12.0_dp-tol) THEN
+      level=1
+    ELSE IF (((x>=8.75_dp-tol .AND. x<9.0_dp-tol) .OR. &
+              (x>=13.0_dp-tol .AND. x<13.25_dp-tol)) .AND. &
+             y>=9.0_dp-tol .AND. y<13.0_dp-tol) THEN
+      level=3
+    ELSE IF (((y>=8.75_dp-tol .AND. y<9.0_dp-tol) .OR. &
+              (y>=13.0_dp-tol .AND. y<13.25_dp-tol)) .AND. &
+             x>=9.0_dp-tol .AND. x<13.0_dp-tol) THEN
+      level=3
+    ELSE IF (x>=9.0_dp-tol .AND. x<13.0_dp-tol .AND. &
+             y>=9.0_dp-tol .AND. y<13.0_dp-tol) THEN
+      level=2
+    ELSE IF (x>=3.5_dp-tol .AND. x<4.5_dp-tol .AND. &
+             y>=3.5_dp-tol .AND. y<4.5_dp-tol) THEN
+      level=1
+    ELSE IF (x>=3.0_dp-tol .AND. x<5.0_dp-tol .AND. &
+             y>=3.0_dp-tol .AND. y<5.0_dp-tol) THEN
+      level=2
+    ELSE IF (x>=2.0_dp-tol .AND. x<6.0_dp-tol .AND. &
+             y>=2.0_dp-tol .AND. y<6.0_dp-tol) THEN
+      level=3
+    ELSE
+      level=4
+    END IF
+  END FUNCTION ExpectedLevel24
 
 
   SUBROUTINE Require(condition,message)
