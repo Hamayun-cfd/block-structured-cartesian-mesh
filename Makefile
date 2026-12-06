@@ -35,8 +35,9 @@ run: $(TARGET)
 	mkdir -p $(RESULTS_DIR)
 	./$(TARGET)
 
-test: $(TEST_TARGET)
+test: $(TEST_TARGET) $(EMBEDDED_TARGET)
 	./$(TEST_TARGET)
+	./$(EMBEDDED_TARGET)
 
 auto: $(AUTO_TARGET)
 	mkdir -p $(RESULTS_DIR)
