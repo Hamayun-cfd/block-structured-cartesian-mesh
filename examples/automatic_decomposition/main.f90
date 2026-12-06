@@ -11,7 +11,7 @@ PROGRAM automatic_decomposition_demo
   TYPE(CellNeighborType), ALLOCATABLE :: neighbors(:)
   INTEGER :: n_global,n_interfaces,n_connections,q
   LOGICAL :: ok
-  CHARACTER(LEN=256) :: message
+  CHARACTER(LEN=256) :: message,balance_message
 
   ! Domain and base Cartesian mesh.
   cfg%xmin=-5.0_dp; cfg%xmax=10.0_dp
@@ -34,6 +34,7 @@ PROGRAM automatic_decomposition_demo
     WRITE(*,'(A)') TRIM(message)
     ERROR STOP "Automatic block decomposition failed."
   END IF
+  balance_message=message
 
   CALL ValidateMesh(blocks,cfg%xmin,cfg%xmax,cfg%ymin,cfg%ymax,ok,message)
   IF (.NOT.ok) THEN
@@ -71,6 +72,7 @@ PROGRAM automatic_decomposition_demo
   WRITE(*,'(A,I0)') "Number of block interfaces: ",n_interfaces
   WRITE(*,'(A,I0)') "Number of cell-face connections: ",n_connections
   WRITE(*,'(A)') "Refinement levels present: 0, 1, and 2."
+  WRITE(*,'(A)') TRIM(balance_message)
   WRITE(*,'(A)') "2:1 refinement-transition validation: PASS."
 
 END PROGRAM automatic_decomposition_demo
