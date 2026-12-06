@@ -8,6 +8,7 @@ PROGRAM test_mesh_decomposition
   CALL TestNestedRefinement()
   CALL TestMultipleLevelOneRegions()
   CALL TestInvalidNesting()
+  CALL TestRefinementBalanceViolation()
   WRITE(*,'(A)') "All automatic mesh-decomposition tests passed."
 
 CONTAINS
@@ -44,7 +45,9 @@ CONTAINS
     CALL Require(n_global==1728,"Expected 1,728 active cells for the full-resolution case.")
     CALL Require(n_interfaces==8,"Expected eight block interfaces for the original patch.")
     CALL Require(n_connections==176,"Expected 176 inter-block face connections.")
-    WRITE(*,'(A)') "PASS: automatic decomposition reproduces the original five-block mesh."
+    CALL ValidateRefinementTransitions(blocks,interfaces,ok,message)
+    CALL Require(ok,"Single-level 2:1 transition validation: "//TRIM(message))
+    WRITE(*,'(A)') "PASS: automatic decomposition reproduces the original five-block mesh and satisfies 2:1 balance."
   END SUBROUTINE TestExistingFiveBlockCase
 
 
@@ -87,6 +90,8 @@ CONTAINS
     CALL BuildCellNeighbors(blocks,interfaces,n_global,neighbors)
     CALL ValidateCellNeighbors(blocks,neighbors,ok,message)
     CALL Require(ok,"Nested cell-neighbour validation: "//TRIM(message))
+    CALL ValidateRefinementTransitions(blocks,interfaces,ok,message)
+    CALL Require(ok,"Nested 2:1 transition validation: "//TRIM(message))
     WRITE(*,'(A,I0,A,I0,A,I0)') "PASS: nested refinement: blocks=",SIZE(blocks), &
       ", active cells=",n_global,", interfaces=",n_interfaces
   END SUBROUTINE TestNestedRefinement
@@ -144,6 +149,39 @@ CONTAINS
     CALL Require(.NOT.ok,"A level-2 region outside every level-1 region must be rejected.")
     WRITE(*,'(A)') "PASS: invalid nested refinement is rejected."
   END SUBROUTINE TestInvalidNesting
+
+
+
+  SUBROUTINE TestRefinementBalanceViolation()
+    TYPE(BlockType) :: blocks(2)
+    TYPE(InterfaceType), ALLOCATABLE :: interfaces(:)
+    INTEGER :: n_interfaces
+    LOGICAL :: ok
+    CHARACTER(LEN=256) :: message
+
+    ! Two blocks share a face, but their refinement levels differ by two.
+    blocks(1)%id=1
+    blocks(1)%level=0
+    blocks(1)%xmin=0.0_dp; blocks(1)%xmax=1.0_dp
+    blocks(1)%ymin=0.0_dp; blocks(1)%ymax=1.0_dp
+    blocks(1)%nx=1; blocks(1)%ny=1
+    CALL GenerateBlock(blocks(1))
+
+    blocks(2)%id=2
+    blocks(2)%level=2
+    blocks(2)%xmin=1.0_dp; blocks(2)%xmax=2.0_dp
+    blocks(2)%ymin=0.0_dp; blocks(2)%ymax=1.0_dp
+    blocks(2)%nx=4; blocks(2)%ny=4
+    CALL GenerateBlock(blocks(2))
+
+    CALL BuildBlockConnectivity(blocks,interfaces,n_interfaces)
+    CALL Require(n_interfaces==1,"The deliberately unbalanced blocks must share one interface.")
+    CALL ValidateRefinementTransitions(blocks,interfaces,ok,message)
+    CALL Require(.NOT.ok,"A face-adjacent level-0/level-2 block pair must violate 2:1 balance.")
+    CALL Require(INDEX(message,"2:1 balance violation")>0, &
+                 "The balance validator should identify the offending interface.")
+    WRITE(*,'(A)') "PASS: a face-adjacent refinement-level jump greater than one is rejected."
+  END SUBROUTINE TestRefinementBalanceViolation
 
 
   SUBROUTINE Require(condition,message)
