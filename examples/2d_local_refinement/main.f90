@@ -54,8 +54,10 @@ PROGRAM demo_2d_local_refinement
 
   CALL WriteLegacyVTK(blocks,"results/mesh.vtk")
   CALL WriteTecplot(blocks,"results/mesh.plt")
+  CALL WriteTecplot(blocks,"results/mesh_geometry.plt",.FALSE.)
   WRITE(*,'(A)') "VTK output: results/mesh.vtk"
-  WRITE(*,'(A)') "Unified Tecplot output: results/mesh.plt"
+  WRITE(*,'(A)') "Tecplot output with metadata: results/mesh.plt"
+  WRITE(*,'(A)') "Tecplot geometry-only output: results/mesh_geometry.plt"
 
 CONTAINS
 
