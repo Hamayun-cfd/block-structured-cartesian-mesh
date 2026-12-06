@@ -105,6 +105,8 @@ CONTAINS
     END DO
     CALL SortUnique(xcuts,nxcut,tol)
     CALL SortUnique(ycuts,nycut,tol)
+    CALL TrimCoordinateCuts(xcuts,nxcut)
+    CALL TrimCoordinateCuts(ycuts,nycut)
     nxtile=nxcut-1
     nytile=nycut-1
 
@@ -572,6 +574,16 @@ CONTAINS
       END IF
     END DO
   END FUNCTION TileLevel
+
+
+  SUBROUTINE TrimCoordinateCuts(values,n)
+    REAL(dp), ALLOCATABLE, INTENT(INOUT) :: values(:)
+    INTEGER, INTENT(IN) :: n
+    REAL(dp), ALLOCATABLE :: compact(:)
+    ALLOCATE(compact(n))
+    compact=values(1:n)
+    CALL MOVE_ALLOC(compact,values)
+  END SUBROUTINE TrimCoordinateCuts
 
 
   SUBROUTINE SortUnique(values,n,tol)
