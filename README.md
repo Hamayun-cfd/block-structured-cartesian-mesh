@@ -30,7 +30,7 @@ The new `mesh_decomposition` module generates a non-overlapping block tiling fro
 The decomposition algorithm:
 
 1. Inserts the domain boundaries and all refinement-region boundaries into coordinate cut lists.
-2. Partitions the domain into rectangular tiles and assigns each tile the highest refinement level covering it.
+2. Partitions the domain into rectangular tiles. When regions are nested, the innermost (smallest) region determines the tile level, even when that level is lower than the enclosing region's level.
 3. Applies an optional 2:1 balance closure to face-adjacent tiles. If two tiles differ by more than one level, the coarser tile is promoted to one level below its finer neighbour. The process repeats until every face transition satisfies the 2:1 condition.
 4. Merges adjacent tiles with the same level into rectangular blocks.
 5. Computes each block's cell counts from the base-grid spacing and the integer refinement ratio.
@@ -68,7 +68,7 @@ IF (.NOT. ok) THEN
 END IF
 ```
 
-For nested refinement, add a region at the next level whose bounds lie inside exactly one region at the immediately coarser level. For example, a level-2 patch must be contained in a level-1 patch. Regions at the same level must not overlap. Region bounds must align with the cell grid of the immediately coarser level. The refinement hierarchy is inferred from region levels and geometric containment; parent–child pointers are not required.
+Regions may be nested in either refinement direction. The innermost region takes precedence: a level-1 patch embedded inside a level-2 patch produces a coarser island within the finer region, while a level-2 patch embedded inside a level-1 patch produces conventional nested refinement. Regions at the same level must not overlap, and regions at different levels may overlap only when one fully contains the other. Each level-L region (L > 1) must be geometrically nested with at least one level-(L-1) region, either inside it or containing it. Region bounds must align with the cell grid of the immediately coarser level. The refinement hierarchy is inferred from geometric containment; parent–child pointers are not required.
 
 Automatic balancing is enabled by default through `MeshConfig%auto_balance = .TRUE.`. Set it to `.FALSE.` to disable the balance closure and retain the unbalanced region layout for diagnostics. When balancing is enabled, the generator reports the number of atomic tiles promoted to create the required buffer refinement.
 
@@ -79,7 +79,8 @@ The generator returns only the active, non-overlapping leaf-cell tiling. Covered
 - Two-dimensional, axis-aligned rectangular regions.
 - Integer refinement ratio of at least 2.
 - Multiple disjoint regions at the same level.
-- Nested regions at consecutive refinement levels.
+- Nested regions at consecutive refinement levels, including a lower-level patch embedded inside a higher-level patch.
+- Innermost-region precedence for overlapping nested patches.
 - Region boundaries aligned with the immediate coarser-level grid.
 - Full-domain coverage by non-overlapping generated blocks.
 
@@ -106,7 +107,7 @@ It checks the actual interface topology rather than relying only on the input re
 
 The generator now performs an automatic face-based 2:1 balance closure by promoting coarse atomic tiles and regenerating the block tiling. The separate validator remains available to check the resulting block interfaces and to diagnose unbalanced meshes when `auto_balance` is disabled. The closure operates on the current rectangular tile partition; it does not yet optimize block sizes or minimize the total number of promoted cells, and it does not impose a diagonal/corner-neighbour balance condition.
 
-The automated tests verify the original one-patch case, nested level-1/level-2 refinement, valid 2:1 transitions, rejection of a deliberately unbalanced level-0/level-2 interface, automatic buffer refinement for a level-2 patch touching its level-1 parent boundary, and invalid region nesting.
+The automated tests verify the original one-patch case, conventional level-1/level-2 nesting, a level-1 coarser patch embedded inside a level-2 finer patch, valid 2:1 transitions and cell-neighbour maps, rejection of a deliberately unbalanced level-0/level-2 interface, automatic buffer refinement, and invalid disjoint region nesting.
 
 Run the decomposition tests with:
 
