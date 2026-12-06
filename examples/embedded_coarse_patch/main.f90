@@ -39,6 +39,12 @@ PROGRAM embedded_coarse_patch_demo
   END IF
   balance_message=message
 
+  CALL ValidateExpectedLayout(blocks,ok,message)
+  IF (.NOT.ok) THEN
+    WRITE(*,'(A)') TRIM(message)
+    ERROR STOP "Localized refinement-buffer validation failed."
+  END IF
+
   CALL ValidateMesh(blocks,cfg%xmin,cfg%xmax,cfg%ymin,cfg%ymax,ok,message)
   IF (.NOT.ok) THEN
     WRITE(*,'(A)') TRIM(message)
@@ -88,8 +94,74 @@ PROGRAM embedded_coarse_patch_demo
   WRITE(*,'(A,I0)') "Active level-1 cells: ",cells_by_level(1)
   WRITE(*,'(A,I0)') "Active level-2 cells: ",cells_by_level(2)
   WRITE(*,'(A)') TRIM(balance_message)
+  WRITE(*,'(A)') "Localized one-base-cell buffer validation: PASS."
   WRITE(*,'(A)') "Geometric coverage validation: PASS."
   WRITE(*,'(A)') "2:1 refinement-transition validation: PASS."
   WRITE(*,'(A)') "Cell-neighbour validation: PASS."
+
+CONTAINS
+
+  SUBROUTINE ValidateExpectedLayout(mesh,valid,detail)
+    TYPE(BlockType), INTENT(IN) :: mesh(:)
+    LOGICAL, INTENT(OUT) :: valid
+    CHARACTER(LEN=*), INTENT(OUT) :: detail
+    INTEGER :: b,i,j,expected_level
+    REAL(dp) :: x,y,tol
+
+    tol=1.0E-10_dp
+    valid=.FALSE.
+    detail="Unexpected refinement level found in the embedded-patch test."
+
+    DO b=1,SIZE(mesh)
+      DO j=1,mesh(b)%ny
+        DO i=1,mesh(b)%nx
+          x=mesh(b)%xc(i,j)
+          y=mesh(b)%yc(i,j)
+          expected_level=ExpectedLevelAt(x,y,tol)
+          IF (mesh(b)%level/=expected_level) THEN
+            WRITE(detail,'(A,I0,A,I0,A,I0,A,I0,A,2(ES12.4,1X))') &
+              "Unexpected level in block ",b,", cell (",i,",",j, &
+              "): actual/expected levels ",mesh(b)%level,expected_level, &
+              "; centre = ",x,y
+            RETURN
+          END IF
+        END DO
+      END DO
+    END DO
+
+    valid=.TRUE.
+    detail="The level-1 buffer is confined to the four face-adjacent one-cell strips."
+  END SUBROUTINE ValidateExpectedLayout
+
+
+  PURE INTEGER FUNCTION ExpectedLevelAt(x,y,tol) RESULT(level)
+    REAL(dp), INTENT(IN) :: x,y,tol
+
+    ! The explicitly prescribed embedded level-1 patch.
+    IF (x>=3.0_dp-tol .AND. x<=5.0_dp+tol .AND. &
+        y>=3.0_dp-tol .AND. y<=5.0_dp+tol) THEN
+      level=1
+
+    ! One-base-cell buffer on the four faces of [2,6] x [2,6].
+    ! Diagonal corner cells are deliberately excluded because the current
+    ! balance closure enforces face-neighbour, not corner-neighbour, balance.
+    ELSE IF ((x>=1.0_dp-tol .AND. x<2.0_dp-tol .AND. &
+              y>=2.0_dp-tol .AND. y<6.0_dp-tol) .OR. &
+             (x>=6.0_dp-tol .AND. x<7.0_dp-tol .AND. &
+              y>=2.0_dp-tol .AND. y<6.0_dp-tol) .OR. &
+             (y>=1.0_dp-tol .AND. y<2.0_dp-tol .AND. &
+              x>=2.0_dp-tol .AND. x<6.0_dp-tol) .OR. &
+             (y>=6.0_dp-tol .AND. y<7.0_dp-tol .AND. &
+              x>=2.0_dp-tol .AND. x<6.0_dp-tol)) THEN
+      level=1
+
+    ! The remainder of the prescribed outer patch is level 2.
+    ELSE IF (x>=2.0_dp-tol .AND. x<6.0_dp-tol .AND. &
+             y>=2.0_dp-tol .AND. y<6.0_dp-tol) THEN
+      level=2
+    ELSE
+      level=0
+    END IF
+  END FUNCTION ExpectedLevelAt
 
 END PROGRAM embedded_coarse_patch_demo
