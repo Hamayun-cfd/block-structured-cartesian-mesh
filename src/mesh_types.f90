@@ -26,7 +26,7 @@ MODULE mesh_types
   END TYPE InterfaceType
 
   PUBLIC :: GenerateBlock, AssignGlobalIDs, BuildBlockConnectivity
-  PUBLIC :: ValidateMesh, WriteLegacyVTK, WriteTecplot
+  PUBLIC :: ValidateMesh, WriteLegacyVTK, WriteTecplot, WriteConnectivity
 
 CONTAINS
 
@@ -195,6 +195,87 @@ CONTAINS
       END IF
     END DO
   END SUBROUTINE BuildBlockConnectivity
+
+  SUBROUTINE WriteConnectivity(blocks,interfaces,filename)
+    TYPE(BlockType), INTENT(IN) :: blocks(:)
+    TYPE(InterfaceType), INTENT(IN) :: interfaces(:)
+    CHARACTER(LEN=*), INTENT(IN) :: filename
+    INTEGER :: unit,b,q,k,cell_a,cell_b,gid_a,gid_b,total_connections
+
+    OPEN(NEWUNIT=unit,FILE=filename,STATUS="REPLACE",ACTION="WRITE")
+    WRITE(unit,'(A)') "# BLOCK-STRUCTURED CARTESIAN MESH CONNECTIVITY"
+    WRITE(unit,'(A)') "# Cell-local linear index: i + (j-1)*nx; global IDs are 1-based."
+    WRITE(unit,'(A)') "# Face convention: WEST/EAST are vertical faces; SOUTH/NORTH are horizontal faces."
+    WRITE(unit,'(A)') ""
+    WRITE(unit,'(A)') "[BLOCKS]"
+    WRITE(unit,'(A)') "# id level nx ny xmin xmax ymin ymax dx dy global_id_start global_id_end"
+    DO b=1,SIZE(blocks)
+      WRITE(unit,'(I0,1X,I0,1X,I0,1X,I0,1X,10(ES16.8,1X))') &
+        blocks(b)%id,blocks(b)%level,blocks(b)%nx,blocks(b)%ny, &
+        blocks(b)%xmin,blocks(b)%xmax,blocks(b)%ymin,blocks(b)%ymax, &
+        blocks(b)%dx,blocks(b)%dy, &
+        REAL(blocks(b)%global_start,dp),REAL(blocks(b)%global_end,dp)
+    END DO
+
+    total_connections=0
+    DO q=1,SIZE(interfaces)
+      total_connections=total_connections+interfaces(q)%n_connections
+    END DO
+    WRITE(unit,'(A)') ""
+    WRITE(unit,'(A,I0)') "[INTERFACES] count = ",SIZE(interfaces)
+    WRITE(unit,'(A,I0)') "# Total cell-face connections = ",total_connections
+    WRITE(unit,'(A)') "# interface block_a face_a block_b face_b connection_count"
+    DO q=1,SIZE(interfaces)
+      WRITE(unit,'(I0,1X,I0,1X,A,1X,I0,1X,A,1X,I0)') q, &
+        interfaces(q)%block_a,TRIM(FaceName(interfaces(q)%face_a)), &
+        interfaces(q)%block_b,TRIM(FaceName(interfaces(q)%face_b)), &
+        interfaces(q)%n_connections
+    END DO
+
+    WRITE(unit,'(A)') ""
+    WRITE(unit,'(A)') "[CELL_FACE_CONNECTIONS]"
+    WRITE(unit,'(A)') "# interface connection block_a local_cell_a global_cell_a "// &
+                      "block_b local_cell_b global_cell_b overlap_length"
+    DO q=1,SIZE(interfaces)
+      DO k=1,interfaces(q)%n_connections
+        cell_a=interfaces(q)%cell_a(k)
+        cell_b=interfaces(q)%cell_b(k)
+        gid_a=CellGlobalID(blocks(interfaces(q)%block_a),cell_a)
+        gid_b=CellGlobalID(blocks(interfaces(q)%block_b),cell_b)
+        WRITE(unit,'(I0,1X,I0,1X,I0,1X,I0,1X,I0,1X,I0,1X,I0,1X,ES16.8)') &
+          q,k,interfaces(q)%block_a,cell_a,gid_a, &
+          interfaces(q)%block_b,cell_b,gid_b,interfaces(q)%overlap_length(k)
+      END DO
+    END DO
+    CLOSE(unit)
+    WRITE(*,'(A)') "Connectivity details: "//TRIM(filename)
+  END SUBROUTINE WriteConnectivity
+
+  PURE FUNCTION FaceName(face) RESULT(name)
+    INTEGER, INTENT(IN) :: face
+    CHARACTER(LEN=5) :: name
+    SELECT CASE(face)
+    CASE(WEST)
+      name="WEST"
+    CASE(EAST)
+      name="EAST"
+    CASE(SOUTH)
+      name="SOUTH"
+    CASE(NORTH)
+      name="NORTH"
+    CASE DEFAULT
+      name="UNKWN"
+    END SELECT
+  END FUNCTION FaceName
+
+  PURE INTEGER FUNCTION CellGlobalID(block,local_id) RESULT(global_id)
+    TYPE(BlockType), INTENT(IN) :: block
+    INTEGER, INTENT(IN) :: local_id
+    INTEGER :: i,j
+    i=MOD(local_id-1,block%nx)+1
+    j=(local_id-1)/block%nx+1
+    global_id=block%global_id(i,j)
+  END FUNCTION CellGlobalID
 
   SUBROUTINE ValidateMesh(blocks,xmin,xmax,ymin,ymax,ok,message)
     TYPE(BlockType), INTENT(IN) :: blocks(:)
