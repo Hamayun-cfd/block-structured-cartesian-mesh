@@ -414,16 +414,13 @@ CONTAINS
 
   PURE INTEGER FUNCTION ExpectedLevel13(x,y,tol) RESULT(level)
     REAL(dp), INTENT(IN) :: x,y,tol
-    IF (x>=10.0_dp-tol .AND. x<12.0_dp-tol .AND. &
-        y>=10.0_dp-tol .AND. y<12.0_dp-tol) THEN
+    ! The coarse side of a level-1/level-3 jump is promoted. Therefore the
+    ! one-cell level-2 buffer lies inside the embedded level-1 patch.
+    IF (x>=10.5_dp-tol .AND. x<11.5_dp-tol .AND. &
+        y>=10.5_dp-tol .AND. y<11.5_dp-tol) THEN
       level=1
-    ELSE IF (((x>=9.5_dp-tol .AND. x<10.0_dp-tol) .OR. &
-              (x>=12.0_dp-tol .AND. x<12.5_dp-tol)) .AND. &
+    ELSE IF (x>=10.0_dp-tol .AND. x<12.0_dp-tol .AND. &
              y>=10.0_dp-tol .AND. y<12.0_dp-tol) THEN
-      level=2
-    ELSE IF (((y>=9.5_dp-tol .AND. y<10.0_dp-tol) .OR. &
-              (y>=12.0_dp-tol .AND. y<12.5_dp-tol)) .AND. &
-             x>=10.0_dp-tol .AND. x<12.0_dp-tol) THEN
       level=2
     ELSE IF (x>=3.0_dp-tol .AND. x<5.0_dp-tol .AND. &
              y>=3.0_dp-tol .AND. y<5.0_dp-tol) THEN
@@ -442,12 +439,12 @@ CONTAINS
     IF (x>=10.0_dp-tol .AND. x<12.0_dp-tol .AND. &
         y>=10.0_dp-tol .AND. y<12.0_dp-tol) THEN
       level=1
-    ELSE IF (((x>=8.75_dp-tol .AND. x<9.0_dp-tol) .OR. &
-              (x>=13.0_dp-tol .AND. x<13.25_dp-tol)) .AND. &
+    ELSE IF (((x>=9.0_dp-tol .AND. x<9.25_dp-tol) .OR. &
+              (x>=12.75_dp-tol .AND. x<13.0_dp-tol)) .AND. &
              y>=9.0_dp-tol .AND. y<13.0_dp-tol) THEN
       level=3
-    ELSE IF (((y>=8.75_dp-tol .AND. y<9.0_dp-tol) .OR. &
-              (y>=13.0_dp-tol .AND. y<13.25_dp-tol)) .AND. &
+    ELSE IF (((y>=9.0_dp-tol .AND. y<9.25_dp-tol) .OR. &
+              (y>=12.75_dp-tol .AND. y<13.0_dp-tol)) .AND. &
              x>=9.0_dp-tol .AND. x<13.0_dp-tol) THEN
       level=3
     ELSE IF (x>=9.0_dp-tol .AND. x<13.0_dp-tol .AND. &
