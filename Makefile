@@ -1,11 +1,13 @@
 FC = gfortran
 FFLAGS ?= -std=f2008 -O2 -Wall -Wextra -fcheck=all
 
+PYTHON ?= python3
 BUILD_DIR = build
 RESULTS_DIR = results
 TARGET = $(BUILD_DIR)/mesh_demo
+ID_PLOT = examples/2d_local_refinement/plot_global_ids.py
 
-.PHONY: all run clean
+.PHONY: all run plot clean
 
 all: $(TARGET)
 
@@ -17,5 +19,8 @@ run: $(TARGET)
 	mkdir -p $(RESULTS_DIR)
 	./$(TARGET)
 
+plot: run
+	$(PYTHON) $(ID_PLOT) results/mesh.plt results/global_cell_ids.png
+
 clean:
-	rm -rf $(BUILD_DIR) $(RESULTS_DIR)/*.vtk $(RESULTS_DIR)/*.plt *.mod
+	rm -rf $(BUILD_DIR) $(RESULTS_DIR)/*.vtk $(RESULTS_DIR)/*.plt $(RESULTS_DIR)/*.png *.mod
