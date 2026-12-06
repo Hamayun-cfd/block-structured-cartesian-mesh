@@ -108,6 +108,17 @@ CONTAINS
         END IF
         IF (fa==0) CYCLE
 
+        ! A coincident boundary coordinate is not sufficient: the face
+        ! intervals must also overlap by a positive length.
+        IF (fa==EAST .OR. fa==WEST) THEN
+          lo=MAX(blocks(b1)%ymin,blocks(b2)%ymin)
+          hi=MIN(blocks(b1)%ymax,blocks(b2)%ymax)
+        ELSE
+          lo=MAX(blocks(b1)%xmin,blocks(b2)%xmin)
+          hi=MIN(blocks(b1)%xmax,blocks(b2)%xmax)
+        END IF
+        IF (hi-lo<=tol) CYCLE
+
         n_interfaces=n_interfaces+1
         work(n_interfaces)%block_a=b1
         work(n_interfaces)%block_b=b2
@@ -234,7 +245,7 @@ CONTAINS
   SUBROUTINE WriteLegacyVTK(blocks,filename)
     TYPE(BlockType), INTENT(IN) :: blocks(:)
     CHARACTER(LEN=*), INTENT(IN) :: filename
-    INTEGER :: b,i,j,unit,npoints,ncells,offset,p1,p2,p3,p4
+    INTEGER :: b,i,j,unit,ncells,offset,p1,p2,p3,p4
     INTEGER :: total_points,total_cells,gid
 
     total_points=0
@@ -298,6 +309,15 @@ CONTAINS
       DO j=1,blocks(b)%ny
         DO i=1,blocks(b)%nx
           WRITE(unit,'(I0)') blocks(b)%level
+        END DO
+      END DO
+    END DO
+    WRITE(unit,'(A)') "SCALARS global_cell_id int 1"
+    WRITE(unit,'(A)') "LOOKUP_TABLE default"
+    DO b=1,SIZE(blocks)
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          WRITE(unit,'(I0)') blocks(b)%global_id(i,j)
         END DO
       END DO
     END DO
