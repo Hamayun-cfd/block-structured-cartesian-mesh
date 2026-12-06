@@ -11,6 +11,10 @@ MODULE cell_neighbors
     INTEGER :: local_cell_id=0
     INTEGER :: i=0, j=0
     REAL(dp) :: x_center=0.0_dp, y_center=0.0_dp
+    REAL(dp) :: center_dx=0.0_dp, center_dy=0.0_dp
+    REAL(dp) :: face_center_x=0.0_dp, face_center_y=0.0_dp
+    REAL(dp) :: normal_x=0.0_dp, normal_y=0.0_dp
+    REAL(dp) :: tangential_offset=0.0_dp
     REAL(dp) :: overlap_length=0.0_dp
     REAL(dp) :: face_fraction=0.0_dp
     REAL(dp) :: normal_distance=0.0_dp
@@ -89,6 +93,7 @@ CONTAINS
     INTEGER, INTENT(INOUT) :: cursor(:,:)
     TYPE(NeighborType) :: item
     INTEGER :: gid,ngid,i,j,ni,nj
+    REAL(dp) :: xlo,xhi,ylo,yhi
 
     CALL CellInformation(blocks(current_block),current_local,gid,i,j)
     CALL CellInformation(blocks(neighbor_block),neighbor_local,ngid,ni,nj)
@@ -188,10 +193,12 @@ CONTAINS
     WRITE(unit,'(A)') "# One row per directed cell-face neighbour; reciprocal rows are included."
     WRITE(unit,'(A)') "# level_difference = neighbour_level - current_cell_level."
     WRITE(unit,'(A)') "# face_fraction = overlap_length / current_cell_face_length."
-    WRITE(unit,'(A)') "# normal_distance is the cell-centre separation normal to the shared face."
+    WRITE(unit,'(A)') "# Includes centre displacement, face centre, outward normal, tangential offset, and normal distance."
     WRITE(unit,'(A)') "# global_id block_id level i j x_center y_center face "// &
                       "neighbor_global_id neighbor_block_id neighbor_level level_difference "// &
-                      "neighbor_i neighbor_j neighbor_x neighbor_y overlap face_fraction normal_distance"
+                      "neighbor_i neighbor_j neighbor_x neighbor_y center_dx center_dy "// &
+                      "face_center_x face_center_y normal_x normal_y tangential_offset "// &
+                      "overlap face_fraction normal_distance"
     nrows=0
     DO b=1,SIZE(blocks)
       DO j=1,blocks(b)%ny
@@ -205,14 +212,17 @@ CONTAINS
                 TRIM(face_name),"NO_NEIGHBOR"
             ELSE
               DO k=1,DirectionCount(neighbors(g),dir)
-                WRITE(unit,'(5(I0,1X),2(ES16.8,1X),A,1X,6(I0,1X),5(ES16.8,1X))') &
+                WRITE(unit,'(5(I0,1X),2(ES16.8,1X),A,1X,6(I0,1X),12(ES16.8,1X))') &
                   g,b,blocks(b)%level,i,j,blocks(b)%xc(i,j),blocks(b)%yc(i,j),face_name, &
                   NeighborID(neighbors(g),dir,k),NeighborBlock(neighbors(g),dir,k), &
                   NeighborLevel(neighbors(g),dir,k),NeighborLevelDifference(neighbors(g),dir,k), &
                   NeighborI(neighbors(g),dir,k),NeighborJ(neighbors(g),dir,k), &
                   NeighborX(neighbors(g),dir,k),NeighborY(neighbors(g),dir,k), &
-                  NeighborOverlap(neighbors(g),dir,k),NeighborFraction(neighbors(g),dir,k), &
-                  NeighborDistance(neighbors(g),dir,k)
+                  NeighborCenterDX(neighbors(g),dir,k),NeighborCenterDY(neighbors(g),dir,k), &
+                  NeighborFaceX(neighbors(g),dir,k),NeighborFaceY(neighbors(g),dir,k), &
+                  NeighborNormalX(neighbors(g),dir,k),NeighborNormalY(neighbors(g),dir,k), &
+                  NeighborTangent(neighbors(g),dir,k),NeighborOverlap(neighbors(g),dir,k), &
+                  NeighborFraction(neighbors(g),dir,k),NeighborDistance(neighbors(g),dir,k)
                 nrows=nrows+1
               END DO
             END IF
@@ -323,6 +333,62 @@ CONTAINS
     n=GetNeighbor(cell,face,k)
     y=n%y_center
   END FUNCTION NeighborY
+
+  PURE REAL(dp) FUNCTION NeighborCenterDX(cell,face,k) RESULT(v)
+    TYPE(CellNeighborType), INTENT(IN) :: cell
+    INTEGER, INTENT(IN) :: face,k
+    TYPE(NeighborType) :: n
+    n=GetNeighbor(cell,face,k)
+    v=n%center_dx
+  END FUNCTION NeighborCenterDX
+
+  PURE REAL(dp) FUNCTION NeighborCenterDY(cell,face,k) RESULT(v)
+    TYPE(CellNeighborType), INTENT(IN) :: cell
+    INTEGER, INTENT(IN) :: face,k
+    TYPE(NeighborType) :: n
+    n=GetNeighbor(cell,face,k)
+    v=n%center_dy
+  END FUNCTION NeighborCenterDY
+
+  PURE REAL(dp) FUNCTION NeighborFaceX(cell,face,k) RESULT(v)
+    TYPE(CellNeighborType), INTENT(IN) :: cell
+    INTEGER, INTENT(IN) :: face,k
+    TYPE(NeighborType) :: n
+    n=GetNeighbor(cell,face,k)
+    v=n%face_center_x
+  END FUNCTION NeighborFaceX
+
+  PURE REAL(dp) FUNCTION NeighborFaceY(cell,face,k) RESULT(v)
+    TYPE(CellNeighborType), INTENT(IN) :: cell
+    INTEGER, INTENT(IN) :: face,k
+    TYPE(NeighborType) :: n
+    n=GetNeighbor(cell,face,k)
+    v=n%face_center_y
+  END FUNCTION NeighborFaceY
+
+  PURE REAL(dp) FUNCTION NeighborNormalX(cell,face,k) RESULT(v)
+    TYPE(CellNeighborType), INTENT(IN) :: cell
+    INTEGER, INTENT(IN) :: face,k
+    TYPE(NeighborType) :: n
+    n=GetNeighbor(cell,face,k)
+    v=n%normal_x
+  END FUNCTION NeighborNormalX
+
+  PURE REAL(dp) FUNCTION NeighborNormalY(cell,face,k) RESULT(v)
+    TYPE(CellNeighborType), INTENT(IN) :: cell
+    INTEGER, INTENT(IN) :: face,k
+    TYPE(NeighborType) :: n
+    n=GetNeighbor(cell,face,k)
+    v=n%normal_y
+  END FUNCTION NeighborNormalY
+
+  PURE REAL(dp) FUNCTION NeighborTangent(cell,face,k) RESULT(v)
+    TYPE(CellNeighborType), INTENT(IN) :: cell
+    INTEGER, INTENT(IN) :: face,k
+    TYPE(NeighborType) :: n
+    n=GetNeighbor(cell,face,k)
+    v=n%tangential_offset
+  END FUNCTION NeighborTangent
 
   PURE REAL(dp) FUNCTION NeighborOverlap(cell,face,k) RESULT(v)
     TYPE(CellNeighborType), INTENT(IN) :: cell
