@@ -108,7 +108,7 @@ Generate the refinement-level visualization and diagnostics:
 make plot-embedded
 ```
 
-The example validates domain coverage, block connectivity, 2:1 refinement transitions, and the cell-neighbour map. It writes:
+The example validates domain coverage, block connectivity, 2:1 refinement transitions, and the cell-neighbour map. It also checks every generated cell against the expected refinement layout: the level-1 region must consist only of the embedded patch and the four face-adjacent one-base-cell buffer strips around the level-2 patch. The four diagonal corner cells are excluded because the current balance criterion is face-based. `make plot-embedded` overlays the expected buffer strips in orange, the prescribed level-2 region with a black dashed outline, and the embedded level-1 patch with a black dotted outline. It writes:
 
 - `results/embedded_coarse_patch.plt`: unified Tecplot mesh with cell metadata.
 - `results/embedded_coarse_patch.vtk`: VTK mesh.
