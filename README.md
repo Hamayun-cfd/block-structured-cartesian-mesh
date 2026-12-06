@@ -25,6 +25,40 @@ The current example is a non-overlapping five-block tiling: four coarse blocks s
 
 Requirements: `gfortran` with Fortran 2008 support and `make`. The ID-labelled plot additionally requires Python 3, NumPy, and Matplotlib.
 
+### Python plotting environment
+
+The recommended approach is to install the plotting dependencies in a project-local virtual environment. From the repository root, run:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install numpy matplotlib
+```
+
+If creating the virtual environment fails because the `venv` module is not installed, install it first (Ubuntu/Debian):
+
+```bash
+sudo apt update
+sudo apt install -y python3-venv
+```
+
+After activating the environment, you can verify the installations with:
+
+```bash
+python3 -c "import numpy, matplotlib; print('NumPy:', numpy.__version__); print('Matplotlib:', matplotlib.__version__)"
+```
+
+Keep the virtual environment active in the terminal when running the plotting target. In a new terminal session, activate it again with `source .venv/bin/activate`.
+
+Alternatively, if you do not want to use a virtual environment, install the packages for your user with:
+
+```bash
+python3 -m pip install --user numpy matplotlib
+```
+
+### Build, run, and plot
+
 Generate the mesh files:
 
 ```bash
