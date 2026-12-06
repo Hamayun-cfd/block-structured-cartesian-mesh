@@ -387,7 +387,15 @@ CONTAINS
     regions24(6)%ymin=10.0_dp; regions24(6)%ymax=12.0_dp
 
     CALL GenerateBlocksFromRegions(cfg,regions24,blocks,ok,message)
-    CALL Require(ok,"Level-2/level-4 embedded-patch balancing: "//TRIM(message))
+    IF (.NOT.ok) THEN
+      WRITE(*,'(A)') "LEVEL-2/LEVEL-4 GENERATOR FAILURE: "//TRIM(message)
+      ERROR STOP 1
+    END IF
+    IF (.NOT.ALLOCATED(blocks)) THEN
+      WRITE(*,'(A)') "LEVEL-2/LEVEL-4 GENERATOR RETURNED OK BUT BLOCK ARRAY IS NOT ALLOCATED."
+      ERROR STOP 1
+    END IF
+    CALL Require(SIZE(blocks)>0,"Level-2/level-4 generator returned an empty block array.")
     DO b=1,SIZE(blocks)
       CALL Require(ALLOCATED(blocks(b)%active), &
         "Generated level-2/level-4 block has no active-cell array.")
