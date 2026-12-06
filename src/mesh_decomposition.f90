@@ -207,10 +207,9 @@ CONTAINS
       lb=blocks(bb)%level
       jump=ABS(la-lb)
       IF (jump>1) THEN
-        WRITE(message,'(A,I0,A,I0,A,I0,A,I0,A,I0)') &
+        WRITE(message,'(A,I0,A,I0,A,I0,A,I0,A,I0,A)') &
           "2:1 balance violation at interface ",q,": block ",ba, &
-          " (level ",la,") is adjacent to block ",bb
-        message=TRIM(message)//" (level "//IntegerString(lb)//")."
+          " (level ",la,") is adjacent to block ",bb," (level ",lb,")."
         RETURN
       END IF
     END DO
@@ -227,13 +226,6 @@ CONTAINS
                      (face_a==SOUTH .AND. face_b==NORTH) .OR. &
                      (face_a==NORTH .AND. face_b==SOUTH)
   END FUNCTION AreOppositeFaces
-
-
-  PURE FUNCTION IntegerString(value) RESULT(string)
-    INTEGER, INTENT(IN) :: value
-    CHARACTER(LEN=16) :: string
-    WRITE(string,'(I0)') value
-  END FUNCTION IntegerString
 
   SUBROUTINE ValidateRegions(cfg,regions,dx0,dy0,tol,ok,message)
     TYPE(MeshConfig), INTENT(IN) :: cfg
