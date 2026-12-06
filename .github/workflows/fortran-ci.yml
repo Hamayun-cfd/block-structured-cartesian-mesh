@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install GNU Fortran
-        run: sudo apt-get update && sudo apt-get install -y gfortran make
+      - name: Install GNU Fortran and plotting dependencies
+        run: sudo apt-get update && sudo apt-get install -y gfortran make python3-numpy python3-matplotlib
       - name: Build
         run: make
       - name: Run mesh regression example
@@ -29,3 +29,7 @@ jobs:
           grep -q 'E=1728' results/mesh_geometry.plt
           grep -q 'VARIABLES = "X" "Y"' results/mesh_geometry.plt
           ! grep -q 'Block_ID' results/mesh_geometry.plt
+      - name: Generate global cell ID plot
+        run: |
+          python3 examples/2d_local_refinement/plot_global_ids.py
+          test -s results/global_cell_ids.png
