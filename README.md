@@ -69,6 +69,8 @@ END IF
 
 For nested refinement, add a region at the next level whose bounds lie inside exactly one region at the immediately coarser level. For example, a level-2 patch must be contained in a level-1 patch. Regions at the same level must not overlap. Region bounds must align with the cell grid of the immediately coarser level. The refinement hierarchy is inferred from region levels and geometric containment; parent–child pointers are not required.
 
+Automatic balancing is enabled by default through `MeshConfig%auto_balance = .TRUE.`. Set it to `.FALSE.` to disable the balance closure and retain the unbalanced region layout for diagnostics. When balancing is enabled, the generator reports the number of atomic tiles promoted to create the required buffer refinement.
+
 The generator returns only the active, non-overlapping leaf-cell tiling. Covered coarse cells are therefore not generated as active blocks. Global cell IDs can be assigned with the existing `AssignGlobalIDs` routine, followed by the existing connectivity and neighbour builders.
 
 ### Current decomposition scope
@@ -101,9 +103,9 @@ ABS(level(block_a) - level(block_b)) <= 1
 
 It checks the actual interface topology rather than relying only on the input refinement-region nesting. It also verifies that each interface references two distinct, valid blocks, connects opposite Cartesian faces, and contains at least one cell-face connection. A level-0 block directly adjacent to a level-2 block is therefore rejected even if the overall block geometry is otherwise valid.
 
-This stage is a **validator**, not an automatic balancer: it reports a violation but does not expand refinement regions, insert buffer layers, or modify the generated blocks. Automatic patch balancing and block-size control are separate follow-up tasks.
+The generator now performs an automatic face-based 2:1 balance closure by promoting coarse atomic tiles and regenerating the block tiling. The separate validator remains available to check the resulting block interfaces and to diagnose unbalanced meshes when `auto_balance` is disabled. The closure operates on the current rectangular tile partition; it does not yet optimize block sizes or minimize the total number of promoted cells, and it does not impose a diagonal/corner-neighbour balance condition.
 
-The automated tests verify the original one-patch case, nested level-1/level-2 refinement, valid 2:1 transitions, rejection of a deliberately unbalanced level-0/level-2 interface, and invalid region nesting.
+The automated tests verify the original one-patch case, nested level-1/level-2 refinement, valid 2:1 transitions, rejection of a deliberately unbalanced level-0/level-2 interface, automatic buffer refinement for a level-2 patch touching its level-1 parent boundary, and invalid region nesting.
 
 Run the decomposition tests with:
 
