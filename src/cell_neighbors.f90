@@ -37,14 +37,27 @@ CONTAINS
     INTEGER, INTENT(IN) :: n_global
     TYPE(CellNeighborType), ALLOCATABLE, INTENT(OUT) :: neighbors(:)
     INTEGER, ALLOCATABLE :: counts(:,:),cursor(:,:)
-    INTEGER :: q,k,ba,bb,la,lb,ga,gb,fa,fb,g
+    INTEGER :: q,k,ba,bb,la,lb,ga,gb,fa,fb,g,b,i,j,local_id
 
     ! Direction slots are WEST=1, EAST=2, SOUTH=3, NORTH=4.
     ALLOCATE(neighbors(n_global),counts(n_global,4),cursor(n_global,4))
     counts=0
     cursor=0
 
-    ! First pass: count directed neighbours for every global cell.
+    ! First pass: count all face-sharing neighbours inside each block.
+    DO b=1,SIZE(blocks)
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          g=blocks(b)%global_id(i,j)
+          IF (i>1) counts(g,WEST)=counts(g,WEST)+1
+          IF (i<blocks(b)%nx) counts(g,EAST)=counts(g,EAST)+1
+          IF (j>1) counts(g,SOUTH)=counts(g,SOUTH)+1
+          IF (j<blocks(b)%ny) counts(g,NORTH)=counts(g,NORTH)+1
+        END DO
+      END DO
+    END DO
+
+    ! Add neighbours across block interfaces, including coarse-fine faces.
     DO q=1,SIZE(interfaces)
       ba=interfaces(q)%block_a
       bb=interfaces(q)%block_b
@@ -67,7 +80,24 @@ CONTAINS
       ALLOCATE(neighbors(g)%north(counts(g,NORTH)))
     END DO
 
-    ! Second pass: populate both directions of every interface connection.
+    ! Second pass: populate same-block structured neighbours.
+    DO b=1,SIZE(blocks)
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          local_id=i+(j-1)*blocks(b)%nx
+          IF (i>1) CALL StoreNeighbor(blocks,b,local_id,b,local_id-1,WEST, &
+                                      blocks(b)%dy,neighbors,cursor)
+          IF (i<blocks(b)%nx) CALL StoreNeighbor(blocks,b,local_id,b,local_id+1,EAST, &
+                                      blocks(b)%dy,neighbors,cursor)
+          IF (j>1) CALL StoreNeighbor(blocks,b,local_id,b,local_id-blocks(b)%nx,SOUTH, &
+                                      blocks(b)%dx,neighbors,cursor)
+          IF (j<blocks(b)%ny) CALL StoreNeighbor(blocks,b,local_id,b,local_id+blocks(b)%nx,NORTH, &
+                                      blocks(b)%dx,neighbors,cursor)
+        END DO
+      END DO
+    END DO
+
+    ! Populate both directions of every inter-block connection.
     DO q=1,SIZE(interfaces)
       ba=interfaces(q)%block_a
       bb=interfaces(q)%block_b
