@@ -7,6 +7,7 @@ PROGRAM test_mesh_decomposition
   CALL TestExistingFiveBlockCase()
   CALL TestNestedRefinement()
   CALL TestMultipleLevelOneRegions()
+  CALL TestEmbeddedCoarsePatch()
   CALL TestInvalidNesting()
   CALL TestRefinementBalanceViolation()
   CALL TestAutomaticBalancing()
@@ -127,6 +128,63 @@ CONTAINS
     WRITE(*,'(A,I0,A,I0)') "PASS: multiple disjoint level-1 regions: blocks=", &
       SIZE(blocks),", active cells=",n_global
   END SUBROUTINE TestMultipleLevelOneRegions
+
+  SUBROUTINE TestEmbeddedCoarsePatch()
+    TYPE(MeshConfig) :: cfg
+    TYPE(RefinementRegionType) :: regions(2)
+    TYPE(BlockType), ALLOCATABLE :: blocks(:)
+    TYPE(InterfaceType), ALLOCATABLE :: interfaces(:)
+    TYPE(CellNeighborType), ALLOCATABLE :: neighbors(:)
+    INTEGER :: n_global,n_interfaces,b,n_level1
+    REAL(dp) :: ix,iy,tol
+    LOGICAL :: ok
+    CHARACTER(LEN=256) :: message
+
+    cfg%xmin=0.0_dp; cfg%xmax=8.0_dp
+    cfg%ymin=0.0_dp; cfg%ymax=8.0_dp
+    cfg%base_nx=8; cfg%base_ny=8
+    cfg%refinement_ratio=2
+
+    ! A level-1 (coarser) patch is embedded inside a level-2 (finer) patch.
+    regions(1)%level=2
+    regions(1)%xmin=2.0_dp; regions(1)%xmax=6.0_dp
+    regions(1)%ymin=2.0_dp; regions(1)%ymax=6.0_dp
+    regions(2)%level=1
+    regions(2)%xmin=3.0_dp; regions(2)%xmax=5.0_dp
+    regions(2)%ymin=3.0_dp; regions(2)%ymax=5.0_dp
+
+    CALL GenerateBlocksFromRegions(cfg,regions,blocks,ok,message)
+    CALL Require(ok,"Embedded coarser patch decomposition: "//TRIM(message))
+    CALL ValidateMesh(blocks,cfg%xmin,cfg%xmax,cfg%ymin,cfg%ymax,ok,message)
+    CALL Require(ok,"Embedded coarser patch geometric validation: "//TRIM(message))
+
+    ! No level-2 block may occupy any part of the explicitly defined
+    ! level-1 embedded patch. The innermost region must override the outer.
+    tol=1.0E-10_dp
+    n_level1=0
+    DO b=1,SIZE(blocks)
+      ix=MIN(blocks(b)%xmax,regions(2)%xmax)-MAX(blocks(b)%xmin,regions(2)%xmin)
+      iy=MIN(blocks(b)%ymax,regions(2)%ymax)-MAX(blocks(b)%ymin,regions(2)%ymin)
+      IF (ix>tol .AND. iy>tol) THEN
+        CALL Require(blocks(b)%level==1, &
+          "The embedded coarse region must override the enclosing level-2 region.")
+      END IF
+      IF (blocks(b)%level==1) n_level1=n_level1+blocks(b)%nx*blocks(b)%ny
+    END DO
+    CALL Require(n_level1>=16,"The embedded level-1 patch must contribute at least 16 active cells.")
+
+    CALL AssignGlobalIDs(blocks,n_global)
+    CALL BuildBlockConnectivity(blocks,interfaces,n_interfaces)
+    CALL ValidateRefinementTransitions(blocks,interfaces,ok,message)
+    CALL Require(ok,"Embedded coarse-patch 2:1 transitions: "//TRIM(message))
+    CALL BuildCellNeighbors(blocks,interfaces,n_global,neighbors)
+    CALL ValidateCellNeighbors(blocks,neighbors,ok,message)
+    CALL Require(ok,"Embedded coarse-patch cell-neighbour validation: "//TRIM(message))
+
+    WRITE(*,'(A,I0,A,I0,A,I0)') "PASS: coarser patch embedded in finer region: blocks=", &
+      SIZE(blocks),", active cells=",n_global,", interfaces=",n_interfaces
+  END SUBROUTINE TestEmbeddedCoarsePatch
+
 
   SUBROUTINE TestInvalidNesting()
     TYPE(MeshConfig) :: cfg
