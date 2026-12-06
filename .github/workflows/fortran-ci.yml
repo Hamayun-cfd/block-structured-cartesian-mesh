@@ -27,6 +27,15 @@ jobs:
           test -s results/automatic_mesh.plt
           test -s results/automatic_mesh_connectivity.txt
           test -s results/automatic_mesh_cell_neighbors.txt
+      - name: Generate automatic mesh visualization and diagnostics
+        run: make plot-auto
+      - name: Check automatic mesh diagnostics
+        run: |
+          test -s results/automatic_mesh_refinement.png
+          test -s results/automatic_mesh_diagnostics.txt
+          grep -q 'Area coverage check: PASS' results/automatic_mesh_diagnostics.txt
+          grep -q 'Global-ID uniqueness check: PASS' results/automatic_mesh_diagnostics.txt
+          grep -q 'Level 2:' results/automatic_mesh_diagnostics.txt
       - name: Check VTK output
         run: test -s results/mesh.vtk
       - name: Check unified Tecplot outputs
