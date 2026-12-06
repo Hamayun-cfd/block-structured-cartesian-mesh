@@ -29,7 +29,15 @@ jobs:
           grep -q 'E=1728' results/mesh_geometry.plt
           grep -q 'VARIABLES = "X" "Y"' results/mesh_geometry.plt
           ! grep -q 'Block_ID' results/mesh_geometry.plt
-      - name: Generate global cell ID plot
+      - name: Check compact mesh and connectivity report
+        run: |
+          test -s results/visualization_mesh.plt
+          test -s results/visualization_mesh_connectivity.txt
+          grep -q 'E=108' results/visualization_mesh.plt
+          grep -q '\[INTERFACES\] count = 8' results/visualization_mesh_connectivity.txt
+          grep -q 'Total cell-face connections = 44' results/visualization_mesh_connectivity.txt
+          test "$(sed -n '/^\[CELL_FACE_CONNECTIONS\]/,$p' results/visualization_mesh_connectivity.txt | tail -n +3 | grep -c '^[0-9]')" -eq 44
+      - name: Generate compact global cell ID plot
         run: |
           python3 examples/2d_local_refinement/plot_global_ids.py
-          test -s results/global_cell_ids.png
+          test -s results/compact_mesh_global_cell_ids.png
