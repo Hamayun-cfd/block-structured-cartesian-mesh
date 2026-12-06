@@ -17,17 +17,28 @@ The initial implementation is 2D and is intended as the foundation for a later 3
 - Geometric validation for block bounds, interior overlap, and domain coverage.
 - VTK legacy unstructured-grid output for visualization.
 - Tecplot ASCII `.plt` output as one unified unstructured finite-element zone. Coincident vertices on block interfaces are merged into unique global nodes. Two files are written: `mesh.plt` includes cell-centred block, refinement-level, and global-cell identifiers; `mesh_geometry.plt` contains only nodal coordinates and element connectivity.
+- A Python/Matplotlib visualization that annotates every cell with its global ID.
 
 The current example is a non-overlapping five-block tiling: four coarse blocks surround one level-1 refined rectangular patch. It deliberately starts with one refinement patch so that geometry and connectivity can be tested before adding arbitrary nested-region decomposition.
 
 ## Build and run
 
-Requirements: `gfortran` with Fortran 2008 support and `make`.
+Requirements: `gfortran` with Fortran 2008 support and `make`. The ID-labelled plot additionally requires Python 3, NumPy, and Matplotlib.
+
+Generate the mesh files:
 
 ```bash
 make
 make run
 ```
+
+Generate the mesh plot with global cell IDs:
+
+```bash
+make plot
+```
+
+This creates `results/global_cell_ids.png`. The plot is generated from `results/mesh.plt`, so the displayed labels use the exact global IDs assigned by the Fortran mesh generator; the Python script does not recalculate the numbering.
 
 The executable reports block and interface counts and writes `results/mesh.vtk`, `results/mesh.plt`, and `results/mesh_geometry.plt`. Both Tecplot files contain exactly one `FEQUADRILATERAL` zone for the complete domain, with shared block-interface nodes merged. The metadata file contains cell-centred block ID, refinement level, and global cell ID. The geometry-only file contains just the nodal X/Y coordinates and element connectivity.
 
@@ -45,6 +56,7 @@ src/
 examples/
   2d_local_refinement/
     main.f90
+    plot_global_ids.py
 docs/
   architecture.md
 Makefile
