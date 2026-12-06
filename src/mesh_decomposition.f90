@@ -141,7 +141,7 @@ CONTAINS
     ALLOCATE(blocks(nrect))
     DO b=1,nrect
       dx=dx0/REAL(cfg%refinement_ratio,dp)**rects(b)%level
-      dy=dy0/REAL(cfg%refinement_ratio**rects(b)%level,dp)
+      dy=dy0/(REAL(cfg%refinement_ratio,dp)**rects(b)%level)
       blocks(b)%id=b
       blocks(b)%level=rects(b)%level
       blocks(b)%xmin=rects(b)%xmin
@@ -197,7 +197,7 @@ CONTAINS
 
       ! A level-L patch must align with level-(L-1) cell boundaries.
       spacing_x=dx0/REAL(cfg%refinement_ratio,dp)**(regions(a)%level-1)
-      spacing_y=dy0/REAL(cfg%refinement_ratio**(regions(a)%level-1),dp)
+      spacing_y=dy0/(REAL(cfg%refinement_ratio,dp)**(regions(a)%level-1))
       IF (.NOT.IsGridAligned(regions(a)%xmin,cfg%xmin,spacing_x,tol) .OR. &
           .NOT.IsGridAligned(regions(a)%xmax,cfg%xmin,spacing_x,tol) .OR. &
           .NOT.IsGridAligned(regions(a)%ymin,cfg%ymin,spacing_y,tol) .OR. &
