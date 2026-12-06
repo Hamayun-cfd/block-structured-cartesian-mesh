@@ -17,7 +17,8 @@ The initial implementation is 2D and is intended as the foundation for a later 3
 - Geometric validation for block bounds, interior overlap, and domain coverage.
 - VTK legacy unstructured-grid output for visualization.
 - Tecplot ASCII `.plt` output as one unified unstructured finite-element zone. Coincident vertices on block interfaces are merged into unique global nodes. Two files are written: `mesh.plt` includes cell-centred block, refinement-level, and global-cell identifiers; `mesh_geometry.plt` contains only nodal coordinates and element connectivity.
-- A Python/Matplotlib visualization that annotates every cell with its global ID.
+- A compact five-block documentation mesh (108 cells) that preserves the same block topology and 2:1 coarse-to-fine spacing ratio, with readable global-cell-ID labels.
+- A detailed connectivity report containing block metadata, interface summaries, and every cell-to-cell face connection, including global cell IDs and overlap lengths.
 
 The current example is a non-overlapping five-block tiling: four coarse blocks surround one level-1 refined rectangular patch. It deliberately starts with one refinement patch so that geometry and connectivity can be tested before adding arbitrary nested-region decomposition.
 
@@ -66,17 +67,54 @@ make
 make run
 ```
 
-Generate the mesh plot with global cell IDs:
+Generate the compact documentation mesh, its connectivity report, and the global-cell-ID plot:
 
 ```bash
 make plot
 ```
 
-This creates `results/global_cell_ids.png`. The plot is generated from `results/mesh.plt`, so the displayed labels use the exact global IDs assigned by the Fortran mesh generator; the Python script does not recalculate the numbering.
+The run generates a separate compact visualization mesh while leaving the main 1,728-cell computational mesh unchanged. The compact mesh contains 108 cells across the same five blocks and retains a 2:1 spacing ratio between coarse and fine blocks. Its global IDs are assigned by the Fortran mesh generator; the plotting script reads those IDs directly from the Tecplot file.
 
-### Global cell ID visualization
+Generated documentation outputs:
 
-![Global cell IDs on the block-structured Cartesian mesh](results/global_cell_ids.png)
+- `results/visualization_mesh.plt`: compact unified Tecplot mesh with block ID, refinement level, and global cell ID.
+- `results/visualization_mesh_connectivity.txt`: complete block and interface connectivity report, including all 44 cell-face connections and their overlap lengths.
+- `results/compact_mesh_global_cell_ids.png`: compact mesh visualization with readable global cell IDs.
+
+### Compact mesh and global cell IDs
+
+![Compact block-structured Cartesian mesh with global cell IDs](results/compact_mesh_global_cell_ids.png)
+
+### Compact mesh block information
+
+The domain is `[-5, 10] x [-3, 3]`. The refined patch is `[-1, 2] x [-1, 1]`.
+
+| Block ID | Level | Cell dimensions (nx x ny) | Bounds (x-min, x-max, y-min, y-max) | Spacing (dx, dy) | Global cell IDs |
+|---:|---:|---:|---|---|---:|
+| 1 | 0 | 15 x 2 | (-5, 10, -3, -1) | (1.0, 1.0) | 1–30 |
+| 2 | 0 | 15 x 2 | (-5, 10, 1, 3) | (1.0, 1.0) | 31–60 |
+| 3 | 0 | 4 x 2 | (-5, -1, -1, 1) | (1.0, 1.0) | 61–68 |
+| 4 | 0 | 8 x 2 | (2, 10, -1, 1) | (1.0, 1.0) | 69–84 |
+| 5 | 1 | 6 x 4 | (-1, 2, -1, 1) | (0.5, 0.5) | 85–108 |
+
+The compact mesh therefore has 108 active cells, 8 block interfaces, and 44 cell-face connections. The coarse-to-fine spacing ratio is 2:1 in both coordinate directions.
+
+### Block-interface connectivity summary
+
+Each interface lists the adjacent faces and the number of cell-face connections. The detailed report provides the individual cell mappings.
+
+| Interface | Block A | Face A | Block B | Face B | Connections |
+|---:|---:|---|---:|---|---:|
+| 1 | 1 | NORTH | 3 | SOUTH | 4 |
+| 2 | 1 | NORTH | 4 | SOUTH | 8 |
+| 3 | 1 | NORTH | 5 | SOUTH | 6 |
+| 4 | 2 | SOUTH | 3 | NORTH | 4 |
+| 5 | 2 | SOUTH | 4 | NORTH | 8 |
+| 6 | 2 | SOUTH | 5 | NORTH | 6 |
+| 7 | 3 | EAST | 5 | WEST | 4 |
+| 8 | 4 | WEST | 5 | EAST | 4 |
+
+**Complete cell-level connectivity:** [View `visualization_mesh_connectivity.txt`](results/visualization_mesh_connectivity.txt). The report includes each interface's local cell indices, global cell IDs on both sides, and shared face-overlap length. Local cell indices use `i + (j-1)*nx`; global cell IDs are 1-based.
 
 The executable reports block and interface counts and writes `results/mesh.vtk`, `results/mesh.plt`, and `results/mesh_geometry.plt`. Both Tecplot files contain exactly one `FEQUADRILATERAL` zone for the complete domain, with shared block-interface nodes merged. The metadata file contains cell-centred block ID, refinement level, and global cell ID. The geometry-only file contains just the nodal X/Y coordinates and element connectivity.
 
