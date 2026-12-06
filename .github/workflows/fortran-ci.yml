@@ -19,3 +19,8 @@ jobs:
         run: make run
       - name: Check VTK output
         run: test -s results/mesh.vtk
+      - name: Check unified Tecplot output
+        run: |
+          test -s results/mesh.plt
+          test "$(grep -c '^ZONE' results/mesh.plt)" -eq 1
+          grep -q 'E=1728' results/mesh.plt
