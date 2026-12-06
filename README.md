@@ -23,6 +23,68 @@ The initial implementation is 2D and is intended as the foundation for a later 3
 
 The current example is a non-overlapping five-block tiling: four coarse blocks surround one level-1 refined rectangular patch. It deliberately starts with one refinement patch so that geometry and connectivity can be tested before adding arbitrary nested-region decomposition.
 
+## Automatic block decomposition
+
+The new `mesh_decomposition` module generates a non-overlapping block tiling from a domain definition and a list of rectangular refinement regions. The block representation remains independent of the refinement-region input; no explicit parent–child pointers are stored in `BlockType`.
+
+The decomposition algorithm:
+
+1. Inserts the domain boundaries and all refinement-region boundaries into coordinate cut lists.
+2. Partitions the domain into rectangular tiles and assigns each tile the highest refinement level covering it.
+3. Merges adjacent tiles with the same level into rectangular blocks.
+4. Computes each block's cell counts from the base-grid spacing and the integer refinement ratio.
+5. Generates the block cell-centre arrays using the existing `GenerateBlock` routine.
+
+### Input types
+
+`MeshConfig` defines the physical domain, base-grid dimensions, and refinement ratio. `RefinementRegionType` defines one rectangular patch and its target refinement level.
+
+```fortran
+TYPE(MeshConfig) :: cfg
+TYPE(RefinementRegionType) :: regions(2)
+TYPE(BlockType), ALLOCATABLE :: blocks(:)
+LOGICAL :: ok
+CHARACTER(LEN=256) :: message
+
+cfg%xmin = -5.0_dp
+cfg%xmax = 10.0_dp
+cfg%ymin = -3.0_dp
+cfg%ymax =  3.0_dp
+cfg%base_nx = 60
+cfg%base_ny = 24
+cfg%refinement_ratio = 2
+
+regions(1)%level = 1
+regions(1)%xmin = -1.0_dp
+regions(1)%xmax =  2.0_dp
+regions(1)%ymin = -1.0_dp
+regions(1)%ymax =  1.0_dp
+
+CALL GenerateBlocksFromRegions(cfg, regions, blocks, ok, message)
+IF (.NOT. ok) ERROR STOP TRIM(message)
+```
+
+For nested refinement, add a region at the next level whose bounds lie inside exactly one region at the immediately coarser level. For example, a level-2 patch must be contained in a level-1 patch. Regions at the same level must not overlap. Region bounds must align with the cell grid of the immediately coarser level. The refinement hierarchy is inferred from region levels and geometric containment; parent–child pointers are not required.
+
+The generator returns only the active, non-overlapping leaf-cell tiling. Covered coarse cells are therefore not generated as active blocks. Global cell IDs can be assigned with the existing `AssignGlobalIDs` routine, followed by the existing connectivity and neighbour builders.
+
+### Current decomposition scope
+
+- Two-dimensional, axis-aligned rectangular regions.
+- Integer refinement ratio of at least 2.
+- Multiple disjoint regions at the same level.
+- Nested regions at consecutive refinement levels.
+- Region boundaries aligned with the immediate coarser-level grid.
+- Full-domain coverage by non-overlapping generated blocks.
+
+The initial automated tests verify that the original one-patch case is reproduced (five blocks and 1,728 active cells), exercise a nested level-1/level-2 example, validate its face-neighbour map, and reject an invalid nesting arrangement.
+
+Run the decomposition tests with:
+
+```bash
+make test
+```
+
 ## Build and run
 
 Requirements: `gfortran` with Fortran 2008 support and `make`. The ID-labelled plot additionally requires Python 3, NumPy, and Matplotlib.
