@@ -43,6 +43,11 @@ PROGRAM automatic_decomposition_demo
 
   CALL AssignGlobalIDs(blocks,n_global)
   CALL BuildBlockConnectivity(blocks,interfaces,n_interfaces)
+  CALL ValidateRefinementTransitions(blocks,interfaces,ok,message)
+  IF (.NOT.ok) THEN
+    WRITE(*,'(A)') TRIM(message)
+    ERROR STOP "Generated mesh violates the 2:1 refinement-transition constraint."
+  END IF
   n_connections=0
   DO q=1,n_interfaces
     n_connections=n_connections+interfaces(q)%n_connections
@@ -66,6 +71,6 @@ PROGRAM automatic_decomposition_demo
   WRITE(*,'(A,I0)') "Number of block interfaces: ",n_interfaces
   WRITE(*,'(A,I0)') "Number of cell-face connections: ",n_connections
   WRITE(*,'(A)') "Refinement levels present: 0, 1, and 2."
-  WRITE(*,'(A)') TRIM(message)
+  WRITE(*,'(A)') "2:1 refinement-transition validation: PASS."
 
 END PROGRAM automatic_decomposition_demo
