@@ -90,8 +90,8 @@ A standalone test case demonstrates a level-1 patch embedded inside a level-2 re
 
 The test uses:
 
-- Domain: `[0,8] x [0,8]`.
-- Base grid: `8 x 8`, with refinement ratio 2.
+- Domain: `[0,12] x [0,8]` (rectangular).
+- Base grid: `12 x 8`, with unit base-cell spacing and refinement ratio 2.
 - Enclosing level-2 region: `[2,6] x [2,6]`.
 - Embedded level-1 region: `[3,5] x [3,5]`.
 - Automatic face-based 2:1 balancing enabled.
