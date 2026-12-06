@@ -132,6 +132,33 @@ make plot-oriented-regions
 
 The rectangles are horizontal and vertical but remain axis-aligned. Arbitrarily rotated refinement regions are not supported by the current Cartesian rectangular-region generator. Outputs use the `oriented_regions` prefix in `results/`.
 
+### Staggered adjacent refinement regions
+
+This additional configuration demonstrates two axis-aligned level-1 patches that are adjacent along part of a vertical face but have different vertical extents. Each patch contains an independent level-2 region. The arrangement is intended to exercise offset patch boundaries and partial face adjacency, as in a staggered refinement layout.
+
+For a `[0,20] x [0,12]` domain with a `40 x 24` base grid and refinement ratio 2:
+
+- Left level 1: `[3,13] x [3,10]`.
+- Left level 2: `[4,8] x [4,8]`.
+- Right level 1: `[13,18] x [1,8]`.
+- Right level 2: `[14,17] x [3,7]`.
+
+The two level-1 regions meet at `x=13` over `y=[3,8]`; they do not overlap in area.
+
+Build and run:
+
+```bash
+make staggered-regions
+```
+
+Generate the refinement plot and diagnostic report:
+
+```bash
+make plot-staggered-regions
+```
+
+Outputs use the `staggered_regions` prefix in `results/`. The example validates domain coverage, global cell numbering, block connectivity, 2:1 refinement transitions, and the cell-neighbour map.
+
 ### Embedded coarser patch test case
 
 A standalone test case demonstrates a level-1 patch embedded inside a level-2 region. The inner patch overrides the enclosing region, so the active mesh contains a coarser island surrounded by finer cells.
