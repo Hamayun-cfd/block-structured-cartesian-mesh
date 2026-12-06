@@ -21,6 +21,36 @@ jobs:
         run: make test
       - name: Run nested automatic-decomposition example
         run: make auto
+      - name: Run multiple separated refinement regions
+        run: make multiple-regions
+      - name: Check multiple-region outputs
+        run: |
+          test -s results/multiple_regions.vtk
+          test -s results/multiple_regions.plt
+          test -s results/multiple_regions_connectivity.txt
+          test -s results/multiple_regions_cell_neighbors.txt
+      - name: Plot multiple separated refinement regions
+        run: |
+          make plot-multiple-regions
+          test -s results/multiple_regions_refinement.png
+          grep -q 'Area coverage check: PASS' results/multiple_regions_diagnostics.txt
+          grep -q 'Global-ID uniqueness check: PASS' results/multiple_regions_diagnostics.txt
+          grep -q 'Level 2:' results/multiple_regions_diagnostics.txt
+      - name: Run horizontal and vertical refinement regions
+        run: make oriented-regions
+      - name: Check oriented-region outputs
+        run: |
+          test -s results/oriented_regions.vtk
+          test -s results/oriented_regions.plt
+          test -s results/oriented_regions_connectivity.txt
+          test -s results/oriented_regions_cell_neighbors.txt
+      - name: Plot horizontal and vertical refinement regions
+        run: |
+          make plot-oriented-regions
+          test -s results/oriented_regions_refinement.png
+          grep -q 'Area coverage check: PASS' results/oriented_regions_diagnostics.txt
+          grep -q 'Global-ID uniqueness check: PASS' results/oriented_regions_diagnostics.txt
+          grep -q 'Level 2:' results/oriented_regions_diagnostics.txt
       - name: Check nested automatic-decomposition outputs
         run: |
           test -s results/automatic_mesh.vtk
