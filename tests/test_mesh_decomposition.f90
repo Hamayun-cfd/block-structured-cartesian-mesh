@@ -135,14 +135,14 @@ CONTAINS
     TYPE(BlockType), ALLOCATABLE :: blocks(:)
     TYPE(InterfaceType), ALLOCATABLE :: interfaces(:)
     TYPE(CellNeighborType), ALLOCATABLE :: neighbors(:)
-    INTEGER :: n_global,n_interfaces,b,n_level1
+    INTEGER :: n_global,n_interfaces,b,n_level0,n_level1,n_level2
     REAL(dp) :: ix,iy,tol
     LOGICAL :: ok
     CHARACTER(LEN=256) :: message
 
-    cfg%xmin=0.0_dp; cfg%xmax=8.0_dp
+    cfg%xmin=0.0_dp; cfg%xmax=12.0_dp
     cfg%ymin=0.0_dp; cfg%ymax=8.0_dp
-    cfg%base_nx=8; cfg%base_ny=8
+    cfg%base_nx=12; cfg%base_ny=8
     cfg%refinement_ratio=2
 
     ! A level-1 (coarser) patch is embedded inside a level-2 (finer) patch.
@@ -161,7 +161,9 @@ CONTAINS
     ! No level-2 block may occupy any part of the explicitly defined
     ! level-1 embedded patch. The innermost region must override the outer.
     tol=1.0E-10_dp
+    n_level0=0
     n_level1=0
+    n_level2=0
     DO b=1,SIZE(blocks)
       ix=MIN(blocks(b)%xmax,regions(2)%xmax)-MAX(blocks(b)%xmin,regions(2)%xmin)
       iy=MIN(blocks(b)%ymax,regions(2)%ymax)-MAX(blocks(b)%ymin,regions(2)%ymin)
@@ -169,8 +171,19 @@ CONTAINS
         CALL Require(blocks(b)%level==1, &
           "The embedded coarse region must override the enclosing level-2 region.")
       END IF
-      IF (blocks(b)%level==1) n_level1=n_level1+blocks(b)%nx*blocks(b)%ny
+      SELECT CASE(blocks(b)%level)
+      CASE(0)
+        n_level0=n_level0+blocks(b)%nx*blocks(b)%ny
+      CASE(1)
+        n_level1=n_level1+blocks(b)%nx*blocks(b)%ny
+      CASE(2)
+        n_level2=n_level2+blocks(b)%nx*blocks(b)%ny
+      END SELECT
     END DO
+    CALL Require(n_level0==64,"Only the cells outside the one-cell buffer and level-2 patch should remain level 0.")
+    CALL Require(n_level1==80,"Level 1 should contain 16 embedded-patch cells and 64 one-cell-buffer cells.")
+    CALL Require(n_level2==192,"The level-2 region excluding the embedded patch should contain 192 cells.")
+    CALL Require(n_global==336,"The rectangular embedded-patch case should contain 336 active leaf cells.")
     CALL Require(n_level1>=16,"The embedded level-1 patch must contribute at least 16 active cells.")
 
     CALL AssignGlobalIDs(blocks,n_global)
@@ -181,7 +194,7 @@ CONTAINS
     CALL ValidateCellNeighbors(blocks,neighbors,ok,message)
     CALL Require(ok,"Embedded coarse-patch cell-neighbour validation: "//TRIM(message))
 
-    WRITE(*,'(A,I0,A,I0,A,I0)') "PASS: coarser patch embedded in finer region: blocks=", &
+    WRITE(*,'(A,I0,A,I0,A,I0)') "PASS: one-cell 2:1 buffer around embedded coarser patch: blocks=", &
       SIZE(blocks),", active cells=",n_global,", interfaces=",n_interfaces
   END SUBROUTINE TestEmbeddedCoarsePatch
 
