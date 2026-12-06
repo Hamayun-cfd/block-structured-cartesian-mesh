@@ -21,7 +21,7 @@ MODULE mesh_decomposition
     REAL(dp) :: xmin=0.0_dp, xmax=0.0_dp
     REAL(dp) :: ymin=0.0_dp, ymax=0.0_dp
     INTEGER :: level=0
-    LOGICAL :: active=.FALSE.
+    LOGICAL :: active=.FALSE., balance_added=.FALSE.
   END TYPE RectangleType
 
   PUBLIC :: GenerateBlocksFromRegions, ValidateRefinementTransitions
@@ -40,6 +40,7 @@ CONTAINS
     INTEGER :: i,j,r,level,run_start,run_end,nrect,b,n_promoted
     REAL(dp) :: xmid,ymid,tol,dx0,dy0,dx,dy
     INTEGER, ALLOCATABLE :: tile_levels(:,:)
+    LOGICAL, ALLOCATABLE :: tile_balanced(:,:)
     TYPE(RectangleType), ALLOCATABLE :: rects(:)
     LOGICAL :: merge_found
 
@@ -108,7 +109,7 @@ CONTAINS
     nxtile=nxcut-1
     nytile=nycut-1
 
-    ALLOCATE(tile_levels(nxtile,nytile))
+    ALLOCATE(tile_levels(nxtile,nytile),tile_balanced(nxtile,nytile))
     DO j=1,nytile
       DO i=1,nxtile
         xmid=0.5_dp*(xcuts(i)+xcuts(i+1))
@@ -118,8 +119,9 @@ CONTAINS
     END DO
 
     n_promoted=0
+    tile_balanced=.FALSE.
     IF (cfg%auto_balance) CALL BalanceTileLevels(tile_levels,xcuts,ycuts, &
-      cfg%xmin,cfg%ymin,dx0,dy0,n_promoted)
+      cfg%xmin,cfg%ymin,dx0,dy0,n_promoted,tile_balanced)
 
     max_rect=nxtile*nytile
     ALLOCATE(rects(max_rect))
@@ -135,7 +137,8 @@ CONTAINS
         run_start=i
         run_end=i
         DO WHILE (run_end<nxtile)
-          IF (tile_levels(run_end+1,j)/=level) EXIT
+          IF (tile_levels(run_end+1,j)/=level .OR. &
+              tile_balanced(run_end+1,j).NEQV.tile_balanced(run_start,j)) EXIT
           run_end=run_end+1
         END DO
 
@@ -157,6 +160,7 @@ CONTAINS
           rects(nrect)%ymin=ycuts(j)
           rects(nrect)%ymax=ycuts(j+1)
           rects(nrect)%level=level
+          rects(nrect)%balance_added=tile_balanced(run_start,j)
           rects(nrect)%active=.TRUE.
         END IF
         i=run_end+1
@@ -187,6 +191,7 @@ CONTAINS
         RETURN
       END IF
       CALL GenerateBlock(blocks(b))
+      blocks(b)%balance_added=rects(b)%balance_added
     END DO
 
     ok=.TRUE.
@@ -203,10 +208,11 @@ CONTAINS
 
 
 
-  SUBROUTINE BalanceTileLevels(levels,xcuts,ycuts,xmin,ymin,dx0,dy0,n_promoted)
+  SUBROUTINE BalanceTileLevels(levels,xcuts,ycuts,xmin,ymin,dx0,dy0,n_promoted,balance_added)
     INTEGER, INTENT(INOUT) :: levels(:,:)
     REAL(dp), INTENT(IN) :: xcuts(:),ycuts(:),xmin,ymin,dx0,dy0
     INTEGER, INTENT(OUT) :: n_promoted
+    LOGICAL, INTENT(OUT) :: balance_added(:,:)
     INTEGER :: i,j,nx,ny,coarse_i,coarse_j,coarse_level,fine_level
     INTEGER, ALLOCATABLE :: initial_levels(:,:)
     LOGICAL :: changed
@@ -277,6 +283,7 @@ CONTAINS
       END DO
     END DO
     n_promoted=NINT(promoted_area)
+    balance_added=levels>initial_levels
   END SUBROUTINE BalanceTileLevels
 
 
