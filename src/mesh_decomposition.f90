@@ -123,6 +123,13 @@ CONTAINS
     IF (cfg%auto_balance) CALL BalanceTileLevels(tile_levels,xcuts,ycuts, &
       cfg%xmin,cfg%ymin,dx0,dy0,cfg%refinement_ratio,n_promoted)
 
+    ! Balancing may insert level-specific cell boundaries into xcuts/ycuts
+    ! and resize tile_levels. The original tile counts are therefore stale.
+    ! Refresh them before constructing rectangles and sizing the work array;
+    ! otherwise rects can be undersized and memory corruption can damage the
+    ! allocatable blocks descriptor.
+    nxtile=SIZE(tile_levels,1)
+    nytile=SIZE(tile_levels,2)
     max_rect=nxtile*nytile
     ALLOCATE(rects(max_rect))
     nrect=0
