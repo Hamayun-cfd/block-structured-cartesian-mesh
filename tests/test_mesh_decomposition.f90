@@ -371,14 +371,14 @@ CONTAINS
     regions24(1)%xmin=0.0_dp; regions24(1)%xmax=16.0_dp
     regions24(1)%ymin=0.0_dp; regions24(1)%ymax=16.0_dp
     regions24(2)%level=3
-    regions24(2)%xmin=2.0_dp; regions24(2)%xmax=6.0_dp
-    regions24(2)%ymin=2.0_dp; regions24(2)%ymax=6.0_dp
+    regions24(2)%xmin=1.0_dp; regions24(2)%xmax=7.0_dp
+    regions24(2)%ymin=1.0_dp; regions24(2)%ymax=7.0_dp
     regions24(3)%level=2
-    regions24(3)%xmin=3.0_dp; regions24(3)%xmax=5.0_dp
-    regions24(3)%ymin=3.0_dp; regions24(3)%ymax=5.0_dp
+    regions24(3)%xmin=2.0_dp; regions24(3)%xmax=6.0_dp
+    regions24(3)%ymin=2.0_dp; regions24(3)%ymax=6.0_dp
     regions24(4)%level=1
-    regions24(4)%xmin=3.5_dp; regions24(4)%xmax=4.5_dp
-    regions24(4)%ymin=3.5_dp; regions24(4)%ymax=4.5_dp
+    regions24(4)%xmin=3.0_dp; regions24(4)%xmax=5.0_dp
+    regions24(4)%ymin=3.0_dp; regions24(4)%ymax=5.0_dp
     regions24(5)%level=2
     regions24(5)%xmin=9.0_dp; regions24(5)%xmax=13.0_dp
     regions24(5)%ymin=9.0_dp; regions24(5)%ymax=13.0_dp
@@ -450,14 +450,14 @@ CONTAINS
     ELSE IF (x>=9.0_dp-tol .AND. x<13.0_dp-tol .AND. &
              y>=9.0_dp-tol .AND. y<13.0_dp-tol) THEN
       level=2
-    ELSE IF (x>=3.5_dp-tol .AND. x<4.5_dp-tol .AND. &
-             y>=3.5_dp-tol .AND. y<4.5_dp-tol) THEN
-      level=1
     ELSE IF (x>=3.0_dp-tol .AND. x<5.0_dp-tol .AND. &
              y>=3.0_dp-tol .AND. y<5.0_dp-tol) THEN
-      level=2
+      level=1
     ELSE IF (x>=2.0_dp-tol .AND. x<6.0_dp-tol .AND. &
              y>=2.0_dp-tol .AND. y<6.0_dp-tol) THEN
+      level=2
+    ELSE IF (x>=1.0_dp-tol .AND. x<7.0_dp-tol .AND. &
+             y>=1.0_dp-tol .AND. y<7.0_dp-tol) THEN
       level=3
     ELSE
       level=4
