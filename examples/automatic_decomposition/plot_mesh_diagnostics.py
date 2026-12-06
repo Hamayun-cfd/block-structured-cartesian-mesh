@@ -14,7 +14,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.collections import LineCollection, PolyCollection
+from matplotlib.collections import LineCollection
 from matplotlib.patches import Rectangle
 import numpy as np
 
@@ -38,12 +38,12 @@ def read_tecplot_mesh(filename: Path):
     values = []
     for line in lines[zone_index + 1:]:
         values.extend(float(token) for token in line.split())
-    expected = 2 * nnode + 4 * nelement + 4 * nelement
+    expected = 2 * nnode + 3 * nelement + 4 * nelement
     if len(values) != expected:
         raise ValueError(
             f"Unexpected data length: expected {expected} values, found {len(values)}. "
-            "The input must contain X, Y, Block_ID, Refinement_Level, Global_Cell_ID, "
-            "Balance_Added and quadrilateral connectivity."
+            "The input must contain X, Y, Block_ID, Refinement_Level, Global_Cell_ID "
+            "and quadrilateral connectivity."
         )
 
     data = np.asarray(values, dtype=float)
@@ -53,7 +53,6 @@ def read_tecplot_mesh(filename: Path):
     block_ids = data[cursor:cursor + nelement].astype(int); cursor += nelement
     levels = data[cursor:cursor + nelement].astype(int); cursor += nelement
     global_ids = data[cursor:cursor + nelement].astype(int); cursor += nelement
-    balance_added = data[cursor:cursor + nelement].astype(int).astype(bool); cursor += nelement
     connectivity = data[cursor:cursor + 4 * nelement].astype(int).reshape(nelement, 4)
 
     nodes = np.column_stack((x, y))
@@ -65,10 +64,10 @@ def read_tecplot_mesh(filename: Path):
         axis=1,
     )
     areas = np.abs(signed_areas)
-    return nodes, polygons, centers, areas, block_ids, levels, global_ids, balance_added
+    return nodes, polygons, centers, areas, block_ids, levels, global_ids
 
 
-def build_diagnostics(nodes, polygons, areas, block_ids, levels, global_ids, balance_added):
+def build_diagnostics(nodes, polygons, areas, block_ids, levels, global_ids):
     lines = []
     xmin, ymin = nodes.min(axis=0)
     xmax, ymax = nodes.max(axis=0)
@@ -84,7 +83,6 @@ def build_diagnostics(nodes, polygons, areas, block_ids, levels, global_ids, bal
     lines.append(f"Active leaf cells: {len(polygons)}")
     lines.append(f"Blocks: {len(np.unique(block_ids))}")
     lines.append(f"Refinement levels: {', '.join(map(str, sorted(np.unique(levels))))}")
-    lines.append(f"Cells added by 2:1 balancing: {int(np.count_nonzero(balance_added))}")
     lines.append(f"Domain area: {domain_area:.12g}")
     lines.append(f"Sum of cell areas: {mesh_area:.12g}")
     lines.append(f"Area difference: {abs(domain_area - mesh_area):.6e}")
@@ -144,7 +142,7 @@ def build_diagnostics(nodes, polygons, areas, block_ids, levels, global_ids, bal
     return "\n".join(lines) + "\n"
 
 
-def plot_mesh(nodes, polygons, centers, block_ids, levels, balance_added, output: Path, show_block_ids: bool):
+def plot_mesh(nodes, polygons, centers, block_ids, levels, output: Path, show_block_ids: bool):
     output.parent.mkdir(parents=True, exist_ok=True)
     unique_levels = sorted(np.unique(levels))
     cmap = plt.get_cmap("viridis", max(unique_levels) + 1)
@@ -194,22 +192,6 @@ def plot_mesh(nodes, polygons, centers, block_ids, levels, balance_added, output
                 linewidths=0.65,
                 zorder=3,
             )
-        )
-
-    # Overlay hatching on cells introduced by automatic 2:1 balancing.
-    # The overlay is independent of the refinement-level colour map.
-    if np.any(balance_added):
-        balanced_polys = [poly for poly, flag in zip(polygons, balance_added) if flag]
-        balanced_overlay = PolyCollection(
-            balanced_polys, facecolors="none", edgecolors="darkorange",
-            linewidths=0.8, hatch="////", zorder=3.5,
-        )
-        ax.add_collection(balanced_overlay)
-        from matplotlib.patches import Patch
-        ax.legend(
-            handles=[Patch(facecolor="none", edgecolor="darkorange", hatch="////",
-                           label="Cells added by 2:1 balancing")],
-            loc="upper right", framealpha=0.95,
         )
 
     # Each generated block is rectangular; draw its perimeter independently
@@ -267,10 +249,10 @@ def main():
     )
     args = parser.parse_args()
 
-    nodes, polygons, centers, areas, block_ids, levels, global_ids, balance_added = read_tecplot_mesh(args.input)
-    plot_mesh(nodes, polygons, centers, block_ids, levels, balance_added, args.output, not args.no_block_ids)
+    nodes, polygons, centers, areas, block_ids, levels, global_ids = read_tecplot_mesh(args.input)
+    plot_mesh(nodes, polygons, centers, block_ids, levels, args.output, not args.no_block_ids)
 
-    report = build_diagnostics(nodes, polygons, areas, block_ids, levels, global_ids, balance_added)
+    report = build_diagnostics(nodes, polygons, areas, block_ids, levels, global_ids)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(report, encoding="utf-8")
     print(report, end="")
