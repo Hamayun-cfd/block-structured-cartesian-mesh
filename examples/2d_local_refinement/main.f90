@@ -2,9 +2,10 @@ PROGRAM demo_2d_local_refinement
   USE mesh_types
   IMPLICIT NONE
 
-  TYPE(BlockType), ALLOCATABLE :: blocks(:)
-  TYPE(InterfaceType), ALLOCATABLE :: interfaces(:)
+  TYPE(BlockType), ALLOCATABLE :: blocks(:),visual_blocks(:)
+  TYPE(InterfaceType), ALLOCATABLE :: interfaces(:),visual_interfaces(:)
   INTEGER :: n_global,n_interfaces,b,q,total_connections
+  INTEGER :: visual_n_global,visual_n_interfaces,visual_connections
   LOGICAL :: valid
   CHARACTER(LEN=200) :: message
 
@@ -58,6 +59,38 @@ PROGRAM demo_2d_local_refinement
   WRITE(*,'(A)') "VTK output: results/mesh.vtk"
   WRITE(*,'(A)') "Tecplot output with metadata: results/mesh.plt"
   WRITE(*,'(A)') "Tecplot geometry-only output: results/mesh_geometry.plt"
+
+  ! A compact mesh with the same five-block topology and a 2:1
+  ! coarse-to-fine spacing ratio, intended for documentation and inspection.
+  ALLOCATE(visual_blocks(5))
+  CALL SetBlock(visual_blocks(1),1,0,-5.0_dp,10.0_dp,-3.0_dp,-1.0_dp,15,2)
+  CALL SetBlock(visual_blocks(2),2,0,-5.0_dp,10.0_dp, 1.0_dp, 3.0_dp,15,2)
+  CALL SetBlock(visual_blocks(3),3,0,-5.0_dp,-1.0_dp,-1.0_dp,1.0_dp,4,2)
+  CALL SetBlock(visual_blocks(4),4,0, 2.0_dp,10.0_dp,-1.0_dp,1.0_dp,8,2)
+  CALL SetBlock(visual_blocks(5),5,1,-1.0_dp, 2.0_dp,-1.0_dp,1.0_dp,6,4)
+
+  DO b=1,SIZE(visual_blocks)
+    CALL GenerateBlock(visual_blocks(b))
+  END DO
+  CALL ValidateMesh(visual_blocks,-5.0_dp,10.0_dp,-3.0_dp,3.0_dp,valid,message)
+  IF (.NOT.valid) ERROR STOP "Invalid compact visualization mesh."
+  CALL AssignGlobalIDs(visual_blocks,visual_n_global)
+  CALL BuildBlockConnectivity(visual_blocks,visual_interfaces,visual_n_interfaces)
+
+  visual_connections=0
+  DO q=1,visual_n_interfaces
+    visual_connections=visual_connections+visual_interfaces(q)%n_connections
+  END DO
+  IF (visual_n_global/=108 .OR. visual_n_interfaces/=8 .OR. visual_connections/=44) &
+    ERROR STOP "Unexpected compact mesh cell or connectivity count."
+
+  CALL WriteTecplot(visual_blocks,"results/visualization_mesh.plt")
+  CALL WriteConnectivity(visual_blocks,visual_interfaces, &
+                         "results/visualization_mesh_connectivity.txt")
+  WRITE(*,'(A,I0)') "Compact visualization mesh cells: ",visual_n_global
+  WRITE(*,'(A,I0)') "Compact mesh interfaces: ",visual_n_interfaces
+  WRITE(*,'(A,I0)') "Compact mesh cell-face connections: ",visual_connections
+  WRITE(*,'(A)') "Compact Tecplot mesh: results/visualization_mesh.plt"
 
 CONTAINS
 
