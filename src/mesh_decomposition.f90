@@ -8,6 +8,7 @@ MODULE mesh_decomposition
     REAL(dp) :: ymin=0.0_dp, ymax=1.0_dp
     INTEGER :: base_nx=1, base_ny=1
     INTEGER :: refinement_ratio=2
+    LOGICAL :: auto_balance=.TRUE.
   END TYPE MeshConfig
 
   TYPE, PUBLIC :: RefinementRegionType
@@ -36,8 +37,9 @@ CONTAINS
 
     REAL(dp), ALLOCATABLE :: xcuts(:),ycuts(:)
     INTEGER :: nxcut,nycut,nxtile,nytile,max_rect
-    INTEGER :: i,j,r,level,run_start,run_end,nrect,b
+    INTEGER :: i,j,r,level,run_start,run_end,nrect,b,n_promoted
     REAL(dp) :: xmid,ymid,tol,dx0,dy0,dx,dy
+    INTEGER, ALLOCATABLE :: tile_levels(:,:)
     TYPE(RectangleType), ALLOCATABLE :: rects(:)
     LOGICAL :: merge_found
 
@@ -93,6 +95,18 @@ CONTAINS
     nxtile=nxcut-1
     nytile=nycut-1
 
+    ALLOCATE(tile_levels(nxtile,nytile))
+    DO j=1,nytile
+      DO i=1,nxtile
+        xmid=0.5_dp*(xcuts(i)+xcuts(i+1))
+        ymid=0.5_dp*(ycuts(j)+ycuts(j+1))
+        tile_levels(i,j)=TileLevel(xmid,ymid,regions)
+      END DO
+    END DO
+
+    n_promoted=0
+    IF (cfg%auto_balance) CALL BalanceTileLevels(tile_levels,n_promoted)
+
     max_rect=nxtile*nytile
     ALLOCATE(rects(max_rect))
     nrect=0
@@ -103,14 +117,11 @@ CONTAINS
     DO j=1,nytile
       i=1
       DO WHILE (i<=nxtile)
-        xmid=0.5_dp*(xcuts(i)+xcuts(i+1))
-        ymid=0.5_dp*(ycuts(j)+ycuts(j+1))
-        level=TileLevel(xmid,ymid,regions)
+        level=tile_levels(i,j)
         run_start=i
         run_end=i
         DO WHILE (run_end<nxtile)
-          xmid=0.5_dp*(xcuts(run_end+1)+xcuts(run_end+2))
-          IF (TileLevel(xmid,ymid,regions)/=level) EXIT
+          IF (tile_levels(run_end+1,j)/=level) EXIT
           run_end=run_end+1
         END DO
 
@@ -165,9 +176,67 @@ CONTAINS
     END DO
 
     ok=.TRUE.
-    message="Automatic block decomposition completed successfully."
+    IF (n_promoted>0) THEN
+      WRITE(message,'(A,I0,A)') "Automatic decomposition completed; 2:1 balancing promoted ", &
+                                n_promoted," tiles."
+    ELSE IF (cfg%auto_balance) THEN
+      message="Automatic decomposition completed; 2:1 balance already satisfied."
+    ELSE
+      message="Automatic block decomposition completed; automatic balancing is disabled."
+    END IF
   END SUBROUTINE GenerateBlocksFromRegions
 
+
+
+
+  SUBROUTINE BalanceTileLevels(levels,n_promoted)
+    INTEGER, INTENT(INOUT) :: levels(:,:)
+    INTEGER, INTENT(OUT) :: n_promoted
+    INTEGER :: i,j,nx,ny,new_level
+    LOGICAL :: changed
+
+    nx=SIZE(levels,1)
+    ny=SIZE(levels,2)
+    n_promoted=0
+    changed=.TRUE.
+
+    ! Monotone closure: promote the coarser tile whenever two face-adjacent
+    ! tiles differ by more than one level. Repetition propagates buffer
+    ! refinement until every face transition is 2:1 balanced.
+    DO WHILE (changed)
+      changed=.FALSE.
+
+      DO j=1,ny
+        DO i=1,nx-1
+          IF (ABS(levels(i,j)-levels(i+1,j))<=1) CYCLE
+          IF (levels(i,j)<levels(i+1,j)) THEN
+            new_level=levels(i+1,j)-1
+            levels(i,j)=new_level
+          ELSE
+            new_level=levels(i,j)-1
+            levels(i+1,j)=new_level
+          END IF
+          n_promoted=n_promoted+1
+          changed=.TRUE.
+        END DO
+      END DO
+
+      DO j=1,ny-1
+        DO i=1,nx
+          IF (ABS(levels(i,j)-levels(i,j+1))<=1) CYCLE
+          IF (levels(i,j)<levels(i,j+1)) THEN
+            new_level=levels(i,j+1)-1
+            levels(i,j)=new_level
+          ELSE
+            new_level=levels(i,j)-1
+            levels(i,j+1)=new_level
+          END IF
+          n_promoted=n_promoted+1
+          changed=.TRUE.
+        END DO
+      END DO
+    END DO
+  END SUBROUTINE BalanceTileLevels
 
 
   SUBROUTINE ValidateRefinementTransitions(blocks,interfaces,ok,message)
