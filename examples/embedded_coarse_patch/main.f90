@@ -14,10 +14,10 @@ PROGRAM embedded_coarse_patch_demo
   LOGICAL :: ok
   CHARACTER(LEN=256) :: message,balance_message
 
-  ! Domain: 8 x 8, with a base Cartesian mesh of 8 x 8 cells.
-  cfg%xmin=0.0_dp; cfg%xmax=8.0_dp
+  ! Rectangular domain: 12 x 8, with a 12 x 8 base Cartesian mesh.
+  cfg%xmin=0.0_dp; cfg%xmax=12.0_dp
   cfg%ymin=0.0_dp; cfg%ymax=8.0_dp
-  cfg%base_nx=8; cfg%base_ny=8
+  cfg%base_nx=12; cfg%base_ny=8
   cfg%refinement_ratio=2
   cfg%auto_balance=.TRUE.
 
@@ -77,7 +77,7 @@ PROGRAM embedded_coarse_patch_demo
   CALL WriteCellNeighbors(blocks,neighbors,"results/embedded_coarse_patch_cell_neighbors.txt")
 
   WRITE(*,'(A)') "Embedded coarser-patch test case generated successfully."
-  WRITE(*,'(A)') "Domain: [0,8] x [0,8]; base grid: 8 x 8; refinement ratio: 2."
+  WRITE(*,'(A)') "Domain: [0,12] x [0,8]; base grid: 12 x 8; refinement ratio: 2."
   WRITE(*,'(A)') "Level 2 outer region: [2,6] x [2,6]."
   WRITE(*,'(A)') "Level 1 embedded region: [3,5] x [3,5]."
   WRITE(*,'(A,I0)') "Number of blocks: ",SIZE(blocks)
