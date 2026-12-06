@@ -590,11 +590,14 @@ CONTAINS
             .NOT.ContainsRegion(regions(s),regions(r),0.0_dp)) nested_candidates=.FALSE.
       END DO
       area=(regions(r)%xmax-regions(r)%xmin)*(regions(r)%ymax-regions(r)%ymin)
-      IF (area<best_area .OR. &
-          (ABS(area-best_area)<=TINY(1.0_dp) .AND. best_region>0 .AND. &
-           regions(r)%level>regions(best_region)%level)) THEN
+      IF (best_region==0) THEN
         best_area=area
         best_region=r
+      ELSE IF (area<best_area) THEN
+        best_area=area
+        best_region=r
+      ELSE IF (ABS(area-best_area)<=TINY(1.0_dp)) THEN
+        IF (regions(r)%level>regions(best_region)%level) best_region=r
       END IF
     END DO
 
