@@ -220,7 +220,7 @@ def plot_mesh(nodes, polygons, centers, block_ids, levels, output: Path, show_bl
         # Reference geometry for the embedded-coarse-patch regression case.
         # Orange outlines mark the four expected one-base-cell buffer strips.
         buffer_rectangles = [
-            (1.0, 2.0, 2.0, 4.0),
+            (1.0, 2.0, 1.0, 4.0),
             (6.0, 2.0, 1.0, 4.0),
             (2.0, 1.0, 4.0, 1.0),
             (2.0, 6.0, 4.0, 1.0),
