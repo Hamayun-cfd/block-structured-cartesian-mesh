@@ -180,13 +180,12 @@ CONTAINS
         n_level2=n_level2+blocks(b)%nx*blocks(b)%ny
       END SELECT
     END DO
+    CALL AssignGlobalIDs(blocks,n_global)
     CALL Require(n_level0==64,"Only the cells outside the one-cell buffer and level-2 patch should remain level 0.")
     CALL Require(n_level1==80,"Level 1 should contain 16 embedded-patch cells and 64 one-cell-buffer cells.")
     CALL Require(n_level2==192,"The level-2 region excluding the embedded patch should contain 192 cells.")
     CALL Require(n_global==336,"The rectangular embedded-patch case should contain 336 active leaf cells.")
-    CALL Require(n_level1>=16,"The embedded level-1 patch must contribute at least 16 active cells.")
 
-    CALL AssignGlobalIDs(blocks,n_global)
     CALL BuildBlockConnectivity(blocks,interfaces,n_interfaces)
     CALL ValidateRefinementTransitions(blocks,interfaces,ok,message)
     CALL Require(ok,"Embedded coarse-patch 2:1 transitions: "//TRIM(message))
