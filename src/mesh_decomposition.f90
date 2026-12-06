@@ -1,5 +1,5 @@
 MODULE mesh_decomposition
-  USE mesh_types, ONLY: dp, BlockType, GenerateBlock
+  USE mesh_types, ONLY: dp, BlockType, InterfaceType, GenerateBlock, WEST, EAST, SOUTH, NORTH
   IMPLICIT NONE
   PRIVATE
 
@@ -23,7 +23,7 @@ MODULE mesh_decomposition
     LOGICAL :: active=.FALSE.
   END TYPE RectangleType
 
-  PUBLIC :: GenerateBlocksFromRegions
+  PUBLIC :: GenerateBlocksFromRegions, ValidateRefinementTransitions
 
 CONTAINS
 
@@ -168,6 +168,72 @@ CONTAINS
     message="Automatic block decomposition completed successfully."
   END SUBROUTINE GenerateBlocksFromRegions
 
+
+
+  SUBROUTINE ValidateRefinementTransitions(blocks,interfaces,ok,message)
+    TYPE(BlockType), INTENT(IN) :: blocks(:)
+    TYPE(InterfaceType), INTENT(IN) :: interfaces(:)
+    LOGICAL, INTENT(OUT) :: ok
+    CHARACTER(LEN=*), INTENT(OUT) :: message
+    INTEGER :: q,ba,bb,la,lb,jump,fa,fb
+
+    ok=.FALSE.
+    message="Refinement-transition validation failed."
+
+    DO q=1,SIZE(interfaces)
+      ba=interfaces(q)%block_a
+      bb=interfaces(q)%block_b
+      fa=interfaces(q)%face_a
+      fb=interfaces(q)%face_b
+
+      IF (ba<1 .OR. ba>SIZE(blocks) .OR. bb<1 .OR. bb>SIZE(blocks)) THEN
+        message="An interface references a block index outside the block array."
+        RETURN
+      END IF
+      IF (ba==bb) THEN
+        message="A block interface cannot connect a block to itself."
+        RETURN
+      END IF
+      IF (interfaces(q)%n_connections<1) THEN
+        message="A block interface has no cell-face connections."
+        RETURN
+      END IF
+      IF (.NOT.AreOppositeFaces(fa,fb)) THEN
+        message="A block interface does not connect opposite Cartesian faces."
+        RETURN
+      END IF
+
+      la=blocks(ba)%level
+      lb=blocks(bb)%level
+      jump=ABS(la-lb)
+      IF (jump>1) THEN
+        WRITE(message,'(A,I0,A,I0,A,I0,A,I0,A,I0)') &
+          "2:1 balance violation at interface ",q,": block ",ba, &
+          " (level ",la,") is adjacent to block ",bb
+        message=TRIM(message)//" (level "//IntegerString(lb)//")."
+        RETURN
+      END IF
+    END DO
+
+    ok=.TRUE.
+    message="Refinement transitions are valid: every face-adjacent block pair differs by at most one level."
+  END SUBROUTINE ValidateRefinementTransitions
+
+
+  PURE LOGICAL FUNCTION AreOppositeFaces(face_a,face_b)
+    INTEGER, INTENT(IN) :: face_a,face_b
+    AreOppositeFaces=(face_a==WEST .AND. face_b==EAST) .OR. &
+                     (face_a==EAST .AND. face_b==WEST) .OR. &
+                     (face_a==SOUTH .AND. face_b==NORTH) .OR. &
+                     (face_a==NORTH .AND. face_b==SOUTH)
+  END FUNCTION AreOppositeFaces
+
+
+  PURE FUNCTION IntegerString(value) RESULT(string)
+    INTEGER, INTENT(IN) :: value
+    CHARACTER(LEN=16) :: string
+    WRITE(string,'(I0)') value
+  END FUNCTION IntegerString
 
   SUBROUTINE ValidateRegions(cfg,regions,dx0,dy0,tol,ok,message)
     TYPE(MeshConfig), INTENT(IN) :: cfg
