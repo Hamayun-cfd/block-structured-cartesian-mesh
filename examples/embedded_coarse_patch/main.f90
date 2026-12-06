@@ -119,7 +119,7 @@ CONTAINS
           y=mesh(b)%yc(i,j)
           expected_level=ExpectedLevelAt(x,y,tol)
           IF (mesh(b)%level/=expected_level) THEN
-            WRITE(detail,'(A,I0,A,I0,A,I0,A,I0,A,I0,A,2(ES12.4,1X))') &
+            WRITE(detail,'(A,I0,A,I0,A,I0,A,I0,I0,A,2(ES12.4,1X))') &
               "Unexpected level in block ",b,", cell (",i,",",j, &
               "): actual/expected levels ",mesh(b)%level,expected_level, &
               "; centre = ",x,y
