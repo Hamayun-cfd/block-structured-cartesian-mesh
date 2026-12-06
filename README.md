@@ -61,7 +61,10 @@ regions(1)%ymin = -1.0_dp
 regions(1)%ymax =  1.0_dp
 
 CALL GenerateBlocksFromRegions(cfg, regions, blocks, ok, message)
-IF (.NOT. ok) ERROR STOP TRIM(message)
+IF (.NOT. ok) THEN
+  WRITE(*,'(A)') TRIM(message)
+  ERROR STOP "Block decomposition failed."
+END IF
 ```
 
 For nested refinement, add a region at the next level whose bounds lie inside exactly one region at the immediately coarser level. For example, a level-2 patch must be contained in a level-1 patch. Regions at the same level must not overlap. Region bounds must align with the cell grid of the immediately coarser level. The refinement hierarchy is inferred from region levels and geometric containment; parent–child pointers are not required.
