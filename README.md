@@ -16,7 +16,7 @@ The initial implementation is 2D and is intended as the foundation for a later 3
 - Face-overlap lengths for conservative interface operations.
 - Geometric validation for block bounds, interior overlap, and domain coverage.
 - VTK legacy unstructured-grid output for visualization.
-- Tecplot ASCII `.plt` output as one unified unstructured finite-element zone. Coincident vertices on block interfaces are merged into unique global nodes; cell-centred block, refinement-level, and global-cell identifiers are retained.
+- Tecplot ASCII `.plt` output as one unified unstructured finite-element zone. Coincident vertices on block interfaces are merged into unique global nodes. Two files are written: `mesh.plt` includes cell-centred block, refinement-level, and global-cell identifiers; `mesh_geometry.plt` contains only nodal coordinates and element connectivity.
 
 The current example is a non-overlapping five-block tiling: four coarse blocks surround one level-1 refined rectangular patch. It deliberately starts with one refinement patch so that geometry and connectivity can be tested before adding arbitrary nested-region decomposition.
 
@@ -29,7 +29,7 @@ make
 make run
 ```
 
-The executable reports block and interface counts and writes `results/mesh.vtk` and `results/mesh.plt`. Open the VTK file in ParaView or the PLT file in Tecplot. The Tecplot file contains exactly one `FEQUADRILATERAL` zone for the complete domain. Nodes shared by neighboring blocks are merged, while block ID, refinement level, and global cell ID are retained as cell-centred variables. Thus, the internal block-structured representation is exported as one connected unstructured quadrilateral mesh.
+The executable reports block and interface counts and writes `results/mesh.vtk`, `results/mesh.plt`, and `results/mesh_geometry.plt`. Both Tecplot files contain exactly one `FEQUADRILATERAL` zone for the complete domain, with shared block-interface nodes merged. The metadata file contains cell-centred block ID, refinement level, and global cell ID. The geometry-only file contains just the nodal X/Y coordinates and element connectivity.
 
 To remove generated files:
 
