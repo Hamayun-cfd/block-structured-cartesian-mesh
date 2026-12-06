@@ -31,9 +31,10 @@ The decomposition algorithm:
 
 1. Inserts the domain boundaries and all refinement-region boundaries into coordinate cut lists.
 2. Partitions the domain into rectangular tiles and assigns each tile the highest refinement level covering it.
-3. Merges adjacent tiles with the same level into rectangular blocks.
-4. Computes each block's cell counts from the base-grid spacing and the integer refinement ratio.
-5. Generates the block cell-centre arrays using the existing `GenerateBlock` routine.
+3. Applies an optional 2:1 balance closure to face-adjacent tiles. If two tiles differ by more than one level, the coarser tile is promoted to one level below its finer neighbour. The process repeats until every face transition satisfies the 2:1 condition.
+4. Merges adjacent tiles with the same level into rectangular blocks.
+5. Computes each block's cell counts from the base-grid spacing and the integer refinement ratio.
+6. Generates the block cell-centre arrays using the existing `GenerateBlock` routine.
 
 ### Input types
 
