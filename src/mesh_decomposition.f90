@@ -215,7 +215,7 @@ CONTAINS
     INTEGER, ALLOCATABLE :: initial_levels(:,:)
     REAL(dp), ALLOCATABLE :: initial_xcuts(:),initial_ycuts(:)
     LOGICAL :: changed,promoted
-    REAL(dp) :: cell_area,promoted_area,xmid,ymid
+    REAL(dp) :: cell_area,promoted_area,xmid,ymid,sample_x,sample_y,epsilon
 
     nx=SIZE(levels,1)
     ny=SIZE(levels,2)
@@ -249,7 +249,15 @@ CONTAINS
             coarse_level=levels(i+1,j)
             fine_level=levels(i,j)
           END IF
-          CALL PromoteLevelCell(levels,xcuts,ycuts,coarse_i,coarse_j, &
+          epsilon=1.0E-8_dp*dx0/REAL(ratio,dp)**coarse_level
+          sample_x=0.5_dp*(xcuts(coarse_i)+xcuts(coarse_i+1))
+          sample_y=0.5_dp*(ycuts(coarse_j)+ycuts(coarse_j+1))
+          IF (coarse_i==i) THEN
+            sample_x=xcuts(i+1)-epsilon
+          ELSE
+            sample_x=xcuts(i+1)+epsilon
+          END IF
+          CALL PromoteLevelCell(levels,xcuts,ycuts,sample_x,sample_y, &
             xmin,ymin,dx0,dy0,ratio,fine_level-1,coarse_level,promoted)
           changed=promoted
           EXIT
@@ -274,7 +282,15 @@ CONTAINS
             coarse_level=levels(i,j+1)
             fine_level=levels(i,j)
           END IF
-          CALL PromoteLevelCell(levels,xcuts,ycuts,coarse_i,coarse_j, &
+          epsilon=1.0E-8_dp*dy0/REAL(ratio,dp)**coarse_level
+          sample_x=0.5_dp*(xcuts(i)+xcuts(i+1))
+          sample_y=0.5_dp*(ycuts(coarse_j)+ycuts(coarse_j+1))
+          IF (coarse_j==j) THEN
+            sample_y=ycuts(j+1)-epsilon
+          ELSE
+            sample_y=ycuts(j+1)+epsilon
+          END IF
+          CALL PromoteLevelCell(levels,xcuts,ycuts,sample_x,sample_y, &
             xmin,ymin,dx0,dy0,ratio,fine_level-1,coarse_level,promoted)
           changed=promoted
           EXIT
@@ -300,12 +316,12 @@ CONTAINS
   END SUBROUTINE BalanceTileLevels
 
 
-  SUBROUTINE PromoteLevelCell(levels,xcuts,ycuts,ci,cj,xmin,ymin,dx0,dy0, &
+  SUBROUTINE PromoteLevelCell(levels,xcuts,ycuts,sample_x,sample_y,xmin,ymin,dx0,dy0, &
                               ratio,target_level,source_level,changed)
     INTEGER, ALLOCATABLE, INTENT(INOUT) :: levels(:,:)
     REAL(dp), ALLOCATABLE, INTENT(INOUT) :: xcuts(:),ycuts(:)
-    INTEGER, INTENT(IN) :: ci,cj,ratio,target_level,source_level
-    REAL(dp), INTENT(IN) :: xmin,ymin,dx0,dy0
+    INTEGER, INTENT(IN) :: ratio,target_level,source_level
+    REAL(dp), INTENT(IN) :: sample_x,sample_y,xmin,ymin,dx0,dy0
     LOGICAL, INTENT(OUT) :: changed
     INTEGER, ALLOCATABLE :: old_levels(:,:),new_levels(:,:)
     REAL(dp), ALLOCATABLE :: old_xcuts(:),old_ycuts(:)
@@ -319,10 +335,8 @@ CONTAINS
     dx_level=dx0/REAL(ratio,dp)**source_level
     dy_level=dy0/REAL(ratio,dp)**source_level
 
-    xmid=0.5_dp*(xcuts(ci)+xcuts(ci+1))
-    ymid=0.5_dp*(ycuts(cj)+ycuts(cj+1))
-    cell_i=INT(FLOOR((xmid-xmin)/dx_level))
-    cell_j=INT(FLOOR((ymid-ymin)/dy_level))
+    cell_i=INT(FLOOR((sample_x-xmin)/dx_level))
+    cell_j=INT(FLOOR((sample_y-ymin)/dy_level))
     xlo=xmin+REAL(cell_i,dp)*dx_level
     xhi=MIN(xlo+dx_level,xcuts(SIZE(xcuts)))
     ylo=ymin+REAL(cell_j,dp)*dy_level
