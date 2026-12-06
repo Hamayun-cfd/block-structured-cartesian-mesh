@@ -198,12 +198,20 @@ CONTAINS
     TYPE(CellNeighborType), INTENT(IN) :: neighbors(:)
     LOGICAL, INTENT(OUT) :: ok
     CHARACTER(LEN=*), INTENT(OUT) :: message
-    INTEGER :: b,i,j,g,dir,k,ngid,reverse_count
+    INTEGER :: b,g,dir,k,ngid,reverse_count,nactive
     REAL(dp) :: fraction_sum,tol
 
     ok=.FALSE.
     message="Cell-neighbour validation failed."
     tol=1.0E-10_dp
+    nactive=0
+    DO b=1,SIZE(blocks)
+      nactive=nactive+COUNT(blocks(b)%active)
+    END DO
+    IF (nactive/=SIZE(neighbors)) THEN
+      message="Neighbour array size does not match the number of active mesh cells."
+      RETURN
+    END IF
 
     ! Every directed edge must have exactly one reciprocal edge.
     DO g=1,SIZE(neighbors)
@@ -236,6 +244,10 @@ CONTAINS
         END DO
         IF (fraction_sum>1.0_dp+tol) THEN
           message="Neighbour face-overlap fractions exceed one."
+          RETURN
+        END IF
+        IF (DirectionCount(neighbors(g),dir)>0 .AND. ABS(fraction_sum-1.0_dp)>tol) THEN
+          message="A connected cell face is not completely covered by its neighbours."
           RETURN
         END IF
       END DO
