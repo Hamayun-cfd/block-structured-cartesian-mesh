@@ -21,7 +21,7 @@ The initial implementation is 2D and is intended as the foundation for a later 3
 - A detailed block-interface report containing block metadata, interface summaries, and every inter-block face connection.
 - A complete face-sharing cell-neighbour map, including same-block and inter-block neighbours, refinement-level relationships, face geometry, overlap fractions, and cell-centre distances.
 
-The current example is a non-overlapping five-block tiling: four coarse blocks surround one level-1 refined rectangular patch. It deliberately starts with one refinement patch so that geometry and connectivity can be tested before adding arbitrary nested-region decomposition.
+The original five-block example is retained as a regression case. A separate automatic-decomposition example now generates a mesh with nested level-1 and level-2 refinement regions.
 
 ## Automatic block decomposition
 
