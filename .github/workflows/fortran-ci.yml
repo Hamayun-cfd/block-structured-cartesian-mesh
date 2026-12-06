@@ -19,6 +19,14 @@ jobs:
         run: make run
       - name: Test automatic and nested mesh decomposition
         run: make test
+      - name: Run nested automatic-decomposition example
+        run: make auto
+      - name: Check nested automatic-decomposition outputs
+        run: |
+          test -s results/automatic_mesh.vtk
+          test -s results/automatic_mesh.plt
+          test -s results/automatic_mesh_connectivity.txt
+          test -s results/automatic_mesh_cell_neighbors.txt
       - name: Check VTK output
         run: test -s results/mesh.vtk
       - name: Check unified Tecplot outputs
