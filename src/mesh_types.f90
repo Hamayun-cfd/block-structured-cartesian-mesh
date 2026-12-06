@@ -1,0 +1,307 @@
+MODULE mesh_types
+  USE, INTRINSIC :: iso_fortran_env, ONLY: real64
+  IMPLICIT NONE
+  PRIVATE
+
+  INTEGER, PARAMETER, PUBLIC :: dp = real64
+  INTEGER, PARAMETER, PUBLIC :: WEST=1, EAST=2, SOUTH=3, NORTH=4
+
+  TYPE, PUBLIC :: BlockType
+    INTEGER :: id=0, level=0, nx=0, ny=0
+    INTEGER :: global_start=0, global_end=0
+    REAL(dp) :: xmin=0.0_dp, xmax=0.0_dp
+    REAL(dp) :: ymin=0.0_dp, ymax=0.0_dp
+    REAL(dp) :: dx=0.0_dp, dy=0.0_dp
+    REAL(dp), ALLOCATABLE :: xc(:,:), yc(:,:)
+    INTEGER, ALLOCATABLE :: global_id(:,:)
+    LOGICAL, ALLOCATABLE :: active(:,:)
+  END TYPE BlockType
+
+  TYPE, PUBLIC :: InterfaceType
+    INTEGER :: block_a=0, block_b=0
+    INTEGER :: face_a=0, face_b=0
+    INTEGER :: n_connections=0
+    INTEGER, ALLOCATABLE :: cell_a(:), cell_b(:)
+    REAL(dp), ALLOCATABLE :: overlap_length(:)
+  END TYPE InterfaceType
+
+  PUBLIC :: GenerateBlock, AssignGlobalIDs, BuildBlockConnectivity
+  PUBLIC :: ValidateMesh, WriteLegacyVTK
+
+CONTAINS
+
+  SUBROUTINE GenerateBlock(block)
+    TYPE(BlockType), INTENT(INOUT) :: block
+    INTEGER :: i,j
+
+    IF (block%nx < 1 .OR. block%ny < 1) ERROR STOP "Block dimensions must be positive."
+    IF (block%xmax <= block%xmin .OR. block%ymax <= block%ymin) &
+      ERROR STOP "Invalid block bounds."
+
+    block%dx=(block%xmax-block%xmin)/REAL(block%nx,dp)
+    block%dy=(block%ymax-block%ymin)/REAL(block%ny,dp)
+
+    IF (ALLOCATED(block%xc)) DEALLOCATE(block%xc,block%yc)
+    IF (ALLOCATED(block%global_id)) DEALLOCATE(block%global_id,block%active)
+
+    ALLOCATE(block%xc(block%nx,block%ny),block%yc(block%nx,block%ny))
+    ALLOCATE(block%global_id(block%nx,block%ny),block%active(block%nx,block%ny))
+
+    DO j=1,block%ny
+      DO i=1,block%nx
+        block%xc(i,j)=block%xmin+(REAL(i,dp)-0.5_dp)*block%dx
+        block%yc(i,j)=block%ymin+(REAL(j,dp)-0.5_dp)*block%dy
+      END DO
+    END DO
+    block%global_id=0
+    block%active=.TRUE.
+  END SUBROUTINE GenerateBlock
+
+  SUBROUTINE AssignGlobalIDs(blocks,n_global)
+    TYPE(BlockType), INTENT(INOUT) :: blocks(:)
+    INTEGER, INTENT(OUT) :: n_global
+    INTEGER :: b,i,j
+
+    n_global=0
+    DO b=1,SIZE(blocks)
+      blocks(b)%global_start=n_global+1
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          IF (blocks(b)%active(i,j)) THEN
+            n_global=n_global+1
+            blocks(b)%global_id(i,j)=n_global
+          ELSE
+            blocks(b)%global_id(i,j)=0
+          END IF
+        END DO
+      END DO
+      blocks(b)%global_end=n_global
+    END DO
+  END SUBROUTINE AssignGlobalIDs
+
+  SUBROUTINE BuildBlockConnectivity(blocks,interfaces,n_interfaces)
+    TYPE(BlockType), INTENT(IN) :: blocks(:)
+    TYPE(InterfaceType), ALLOCATABLE, INTENT(OUT) :: interfaces(:)
+    INTEGER, INTENT(OUT) :: n_interfaces
+    TYPE(InterfaceType), ALLOCATABLE :: work(:)
+    INTEGER :: b1,b2,nmax,nc,ia,ib,na,nb
+    INTEGER :: fa,fb,idx
+    REAL(dp) :: tol,overlap,lo,hi,xa,xb,ya,yb
+
+    tol=1.0E-10_dp
+    nmax=SIZE(blocks)*(SIZE(blocks)-1)/2
+    ALLOCATE(work(nmax))
+    n_interfaces=0
+
+    DO b1=1,SIZE(blocks)-1
+      DO b2=b1+1,SIZE(blocks)
+        fa=0
+        fb=0
+        IF (ABS(blocks(b1)%xmax-blocks(b2)%xmin)<tol) THEN
+          fa=EAST; fb=WEST
+        ELSE IF (ABS(blocks(b1)%xmin-blocks(b2)%xmax)<tol) THEN
+          fa=WEST; fb=EAST
+        ELSE IF (ABS(blocks(b1)%ymax-blocks(b2)%ymin)<tol) THEN
+          fa=NORTH; fb=SOUTH
+        ELSE IF (ABS(blocks(b1)%ymin-blocks(b2)%ymax)<tol) THEN
+          fa=SOUTH; fb=NORTH
+        END IF
+        IF (fa==0) CYCLE
+
+        n_interfaces=n_interfaces+1
+        work(n_interfaces)%block_a=b1
+        work(n_interfaces)%block_b=b2
+        work(n_interfaces)%face_a=fa
+        work(n_interfaces)%face_b=fb
+
+        IF (fa==EAST .OR. fa==WEST) THEN
+          na=blocks(b1)%ny
+          nb=blocks(b2)%ny
+        ELSE
+          na=blocks(b1)%nx
+          nb=blocks(b2)%nx
+        END IF
+        ALLOCATE(work(n_interfaces)%cell_a(na*nb))
+        ALLOCATE(work(n_interfaces)%cell_b(na*nb))
+        ALLOCATE(work(n_interfaces)%overlap_length(na*nb))
+        nc=0
+
+        DO ia=1,na
+          DO ib=1,nb
+            IF (fa==EAST .OR. fa==WEST) THEN
+              ya=blocks(b1)%ymin+REAL(ia-1,dp)*blocks(b1)%dy
+              yb=ya+blocks(b1)%dy
+              xa=blocks(b2)%ymin+REAL(ib-1,dp)*blocks(b2)%dy
+              xb=xa+blocks(b2)%dy
+            ELSE
+              ya=blocks(b1)%xmin+REAL(ia-1,dp)*blocks(b1)%dx
+              yb=ya+blocks(b1)%dx
+              xa=blocks(b2)%xmin+REAL(ib-1,dp)*blocks(b2)%dx
+              xb=xa+blocks(b2)%dx
+            END IF
+            lo=MAX(ya,xa)
+            hi=MIN(yb,xb)
+            overlap=hi-lo
+            IF (overlap<=tol) CYCLE
+
+            IF (fa==EAST) THEN
+              idx=blocks(b1)%nx+(ia-1)*blocks(b1)%nx
+              work(n_interfaces)%cell_a(nc+1)=idx
+              work(n_interfaces)%cell_b(nc+1)=1+(ib-1)*blocks(b2)%nx
+            ELSE IF (fa==WEST) THEN
+              idx=1+(ia-1)*blocks(b1)%nx
+              work(n_interfaces)%cell_a(nc+1)=idx
+              work(n_interfaces)%cell_b(nc+1)=blocks(b2)%nx+(ib-1)*blocks(b2)%nx
+            ELSE IF (fa==NORTH) THEN
+              work(n_interfaces)%cell_a(nc+1)=ia+(blocks(b1)%ny-1)*blocks(b1)%nx
+              work(n_interfaces)%cell_b(nc+1)=ib
+            ELSE
+              work(n_interfaces)%cell_a(nc+1)=ia
+              work(n_interfaces)%cell_b(nc+1)=ib+(blocks(b2)%ny-1)*blocks(b2)%nx
+            END IF
+            nc=nc+1
+            work(n_interfaces)%overlap_length(nc)=overlap
+          END DO
+        END DO
+        work(n_interfaces)%n_connections=nc
+      END DO
+    END DO
+
+    ALLOCATE(interfaces(n_interfaces))
+    DO idx=1,n_interfaces
+      interfaces(idx)%block_a=work(idx)%block_a
+      interfaces(idx)%block_b=work(idx)%block_b
+      interfaces(idx)%face_a=work(idx)%face_a
+      interfaces(idx)%face_b=work(idx)%face_b
+      interfaces(idx)%n_connections=work(idx)%n_connections
+      ALLOCATE(interfaces(idx)%cell_a(work(idx)%n_connections))
+      ALLOCATE(interfaces(idx)%cell_b(work(idx)%n_connections))
+      ALLOCATE(interfaces(idx)%overlap_length(work(idx)%n_connections))
+      IF (work(idx)%n_connections>0) THEN
+        interfaces(idx)%cell_a=work(idx)%cell_a(1:work(idx)%n_connections)
+        interfaces(idx)%cell_b=work(idx)%cell_b(1:work(idx)%n_connections)
+        interfaces(idx)%overlap_length=work(idx)%overlap_length(1:work(idx)%n_connections)
+      END IF
+    END DO
+  END SUBROUTINE BuildBlockConnectivity
+
+  SUBROUTINE ValidateMesh(blocks,xmin,xmax,ymin,ymax,ok,message)
+    TYPE(BlockType), INTENT(IN) :: blocks(:)
+    REAL(dp), INTENT(IN) :: xmin,xmax,ymin,ymax
+    LOGICAL, INTENT(OUT) :: ok
+    CHARACTER(LEN=*), INTENT(OUT) :: message
+    INTEGER :: b1,b2
+    REAL(dp) :: area,total_area,ix,iy,tol
+
+    ok=.FALSE.
+    message="Mesh validation failed."
+    tol=1.0E-10_dp
+    total_area=0.0_dp
+
+    DO b1=1,SIZE(blocks)
+      IF (blocks(b1)%nx<1 .OR. blocks(b1)%ny<1) THEN
+        message="A block has non-positive cell counts."
+        RETURN
+      END IF
+      IF (blocks(b1)%xmin<xmin-tol .OR. blocks(b1)%xmax>xmax+tol .OR. &
+          blocks(b1)%ymin<ymin-tol .OR. blocks(b1)%ymax>ymax+tol) THEN
+        message="A block lies outside the computational domain."
+        RETURN
+      END IF
+      area=(blocks(b1)%xmax-blocks(b1)%xmin)*(blocks(b1)%ymax-blocks(b1)%ymin)
+      total_area=total_area+area
+
+      DO b2=b1+1,SIZE(blocks)
+        ix=MIN(blocks(b1)%xmax,blocks(b2)%xmax)-MAX(blocks(b1)%xmin,blocks(b2)%xmin)
+        iy=MIN(blocks(b1)%ymax,blocks(b2)%ymax)-MAX(blocks(b1)%ymin,blocks(b2)%ymin)
+        IF (ix>tol .AND. iy>tol) THEN
+          message="Active block interiors overlap."
+          RETURN
+        END IF
+      END DO
+    END DO
+
+    area=(xmax-xmin)*(ymax-ymin)
+    IF (ABS(total_area-area)>tol*MAX(1.0_dp,area)) THEN
+      message="Block areas do not exactly cover the computational domain."
+      RETURN
+    END IF
+
+    ok=.TRUE.
+    message="Mesh geometry is valid: blocks are non-overlapping and cover the domain."
+  END SUBROUTINE ValidateMesh
+
+  SUBROUTINE WriteLegacyVTK(blocks,filename)
+    TYPE(BlockType), INTENT(IN) :: blocks(:)
+    CHARACTER(LEN=*), INTENT(IN) :: filename
+    INTEGER :: b,i,j,unit,npoints,ncells,offset,p1,p2,p3,p4
+    INTEGER :: total_points,total_cells,gid
+
+    total_points=0
+    total_cells=0
+    DO b=1,SIZE(blocks)
+      total_points=total_points+(blocks(b)%nx+1)*(blocks(b)%ny+1)
+      total_cells=total_cells+blocks(b)%nx*blocks(b)%ny
+    END DO
+
+    OPEN(NEWUNIT=unit,FILE=filename,STATUS="REPLACE",ACTION="WRITE")
+    WRITE(unit,'(A)') "# vtk DataFile Version 3.0"
+    WRITE(unit,'(A)') "Block-structured Cartesian mesh"
+    WRITE(unit,'(A)') "ASCII"
+    WRITE(unit,'(A)') "DATASET UNSTRUCTURED_GRID"
+    WRITE(unit,'(A,I0,A)') "POINTS ",total_points," double"
+
+    offset=0
+    DO b=1,SIZE(blocks)
+      DO j=0,blocks(b)%ny
+        DO i=0,blocks(b)%nx
+          WRITE(unit,'(3(ES24.16,1X))') blocks(b)%xmin+REAL(i,dp)*blocks(b)%dx, &
+            blocks(b)%ymin+REAL(j,dp)*blocks(b)%dy,0.0_dp
+        END DO
+      END DO
+      offset=offset+(blocks(b)%nx+1)*(blocks(b)%ny+1)
+    END DO
+
+    WRITE(unit,'(A,I0,1X,I0)') "CELLS ",total_cells,5*total_cells
+    offset=0
+    DO b=1,SIZE(blocks)
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          p1=offset+(j-1)*(blocks(b)%nx+1)+i-1
+          p2=p1+1
+          p4=offset+j*(blocks(b)%nx+1)+i-1
+          p3=p4+1
+          WRITE(unit,'(5(I0,1X))') 4,p1,p2,p3,p4
+        END DO
+      END DO
+      offset=offset+(blocks(b)%nx+1)*(blocks(b)%ny+1)
+    END DO
+
+    WRITE(unit,'(A,I0)') "CELL_TYPES ",total_cells
+    DO gid=1,total_cells
+      WRITE(unit,'(I0)') 9
+    END DO
+
+    WRITE(unit,'(A,I0)') "CELL_DATA ",total_cells
+    WRITE(unit,'(A)') "SCALARS block_id int 1"
+    WRITE(unit,'(A)') "LOOKUP_TABLE default"
+    DO b=1,SIZE(blocks)
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          WRITE(unit,'(I0)') blocks(b)%id
+        END DO
+      END DO
+    END DO
+    WRITE(unit,'(A)') "SCALARS refinement_level int 1"
+    WRITE(unit,'(A)') "LOOKUP_TABLE default"
+    DO b=1,SIZE(blocks)
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          WRITE(unit,'(I0)') blocks(b)%level
+        END DO
+      END DO
+    END DO
+    CLOSE(unit)
+  END SUBROUTINE WriteLegacyVTK
+
+END MODULE mesh_types
