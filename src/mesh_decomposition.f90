@@ -210,7 +210,7 @@ CONTAINS
     INTEGER :: i,j,nx,ny,coarse_i,coarse_j,coarse_level,fine_level
     INTEGER, ALLOCATABLE :: initial_levels(:,:)
     LOGICAL :: changed
-    REAL(dp) :: xmid,ymid,cell_area,promoted_area
+    REAL(dp) :: cell_area,promoted_area
 
     nx=SIZE(levels,1)
     ny=SIZE(levels,2)
