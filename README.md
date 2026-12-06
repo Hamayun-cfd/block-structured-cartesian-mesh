@@ -80,7 +80,30 @@ The generator returns only the active, non-overlapping leaf-cell tiling. Covered
 - Region boundaries aligned with the immediate coarser-level grid.
 - Full-domain coverage by non-overlapping generated blocks.
 
-The initial automated tests verify that the original one-patch case is reproduced (five blocks and 1,728 active cells), exercise a nested level-1/level-2 example, validate its face-neighbour map, and reject an invalid nesting arrangement.
+### Refinement-transition validation
+
+After generating blocks, build the block-face connectivity and call:
+
+```fortran
+CALL BuildBlockConnectivity(blocks, interfaces, n_interfaces)
+CALL ValidateRefinementTransitions(blocks, interfaces, ok, message)
+IF (.NOT. ok) THEN
+  WRITE(*,'(A)') TRIM(message)
+  ERROR STOP "Refinement-transition validation failed."
+END IF
+```
+
+The validator applies the standard 2:1 balance condition to every pair of blocks that share a face:
+
+```
+ABS(level(block_a) - level(block_b)) <= 1
+```
+
+It checks the actual interface topology rather than relying only on the input refinement-region nesting. It also verifies that each interface references two distinct, valid blocks, connects opposite Cartesian faces, and contains at least one cell-face connection. A level-0 block directly adjacent to a level-2 block is therefore rejected even if the overall block geometry is otherwise valid.
+
+This stage is a **validator**, not an automatic balancer: it reports a violation but does not expand refinement regions, insert buffer layers, or modify the generated blocks. Automatic patch balancing and block-size control are separate follow-up tasks.
+
+The automated tests verify the original one-patch case, nested level-1/level-2 refinement, valid 2:1 transitions, rejection of a deliberately unbalanced level-0/level-2 interface, and invalid region nesting.
 
 Run the decomposition tests with:
 
