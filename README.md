@@ -84,7 +84,40 @@ The generator returns only the active, non-overlapping leaf-cell tiling. Covered
 - Region boundaries aligned with the immediate coarser-level grid.
 - Full-domain coverage by non-overlapping generated blocks.
 
-### Refinement-transition validation
+### Embedded coarser patch test case
+
+A standalone test case demonstrates a level-1 patch embedded inside a level-2 region. The inner patch overrides the enclosing region, so the active mesh contains a coarser island surrounded by finer cells.
+
+The test uses:
+
+- Domain: `[0,8] x [0,8]`.
+- Base grid: `8 x 8`, with refinement ratio 2.
+- Enclosing level-2 region: `[2,6] x [2,6]`.
+- Embedded level-1 region: `[3,5] x [3,5]`.
+- Automatic face-based 2:1 balancing enabled.
+
+Build and run the standalone example:
+
+```bash
+make embedded
+```
+
+Generate the refinement-level visualization and diagnostics:
+
+```bash
+make plot-embedded
+```
+
+The example validates domain coverage, block connectivity, 2:1 refinement transitions, and the cell-neighbour map. It writes:
+
+- `results/embedded_coarse_patch.plt`: unified Tecplot mesh with cell metadata.
+- `results/embedded_coarse_patch.vtk`: VTK mesh.
+- `results/embedded_coarse_patch_refinement.png`: refinement-level visualization and block outlines.
+- `results/embedded_coarse_patch_diagnostics.txt`: cell counts, areas, block bounds, and global-ID checks.
+- `results/embedded_coarse_patch_connectivity.txt`: block-interface connectivity.
+- `results/embedded_coarse_patch_cell_neighbors.txt`: directed cell-neighbour records.
+
+## Refinement-transition validation
 
 After generating blocks, build the block-face connectivity and call:
 
