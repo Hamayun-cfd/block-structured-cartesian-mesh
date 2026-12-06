@@ -9,6 +9,7 @@ PROGRAM test_mesh_decomposition
   CALL TestMultipleLevelOneRegions()
   CALL TestInvalidNesting()
   CALL TestRefinementBalanceViolation()
+  CALL TestAutomaticBalancing()
   WRITE(*,'(A)') "All automatic mesh-decomposition tests passed."
 
 CONTAINS
@@ -182,6 +183,55 @@ CONTAINS
                  "The balance validator should identify the offending interface.")
     WRITE(*,'(A)') "PASS: a face-adjacent refinement-level jump greater than one is rejected."
   END SUBROUTINE TestRefinementBalanceViolation
+
+
+
+  SUBROUTINE TestAutomaticBalancing()
+    TYPE(MeshConfig) :: cfg
+    TYPE(RefinementRegionType) :: regions(2)
+    TYPE(BlockType), ALLOCATABLE :: balanced_blocks(:),unbalanced_blocks(:)
+    TYPE(InterfaceType), ALLOCATABLE :: interfaces(:)
+    INTEGER :: n_balanced,n_unbalanced,n_interfaces
+    LOGICAL :: ok
+    CHARACTER(LEN=256) :: message
+
+    cfg%xmin=0.0_dp; cfg%xmax=8.0_dp
+    cfg%ymin=0.0_dp; cfg%ymax=8.0_dp
+    cfg%base_nx=8; cfg%base_ny=8
+    cfg%refinement_ratio=2
+
+    ! The level-2 patch touches the boundary of its level-1 parent.
+    ! Without buffer refinement it is directly adjacent to level 0.
+    regions(1)%level=1
+    regions(1)%xmin=2.0_dp; regions(1)%xmax=4.0_dp
+    regions(1)%ymin=2.0_dp; regions(1)%ymax=4.0_dp
+    regions(2)%level=2
+    regions(2)%xmin=2.0_dp; regions(2)%xmax=3.0_dp
+    regions(2)%ymin=2.0_dp; regions(2)%ymax=3.0_dp
+
+    cfg%auto_balance=.FALSE.
+    CALL GenerateBlocksFromRegions(cfg,regions,unbalanced_blocks,ok,message)
+    CALL Require(ok,"Unbalanced reference decomposition should still be generated when balancing is disabled.")
+    CALL BuildBlockConnectivity(unbalanced_blocks,interfaces,n_interfaces)
+    CALL ValidateRefinementTransitions(unbalanced_blocks,interfaces,ok,message)
+    CALL Require(.NOT.ok,"The unbalanced reference mesh should fail 2:1 validation.")
+    CALL AssignGlobalIDs(unbalanced_blocks,n_unbalanced)
+
+    cfg%auto_balance=.TRUE.
+    CALL GenerateBlocksFromRegions(cfg,regions,balanced_blocks,ok,message)
+    CALL Require(ok,"Automatic 2:1 balancing should generate a valid mesh: "//TRIM(message))
+    CALL Require(INDEX(message,"promoted")>0,"Balancing should report that buffer tiles were promoted.")
+    CALL ValidateMesh(balanced_blocks,cfg%xmin,cfg%xmax,cfg%ymin,cfg%ymax,ok,message)
+    CALL Require(ok,"Automatically balanced mesh geometry: "//TRIM(message))
+    CALL BuildBlockConnectivity(balanced_blocks,interfaces,n_interfaces)
+    CALL ValidateRefinementTransitions(balanced_blocks,interfaces,ok,message)
+    CALL Require(ok,"Automatically balanced mesh must satisfy 2:1 transitions: "//TRIM(message))
+    CALL AssignGlobalIDs(balanced_blocks,n_balanced)
+    CALL Require(n_balanced>n_unbalanced, &
+                 "Buffer refinement should increase the number of active leaf cells.")
+    WRITE(*,'(A,I0,A,I0)') "PASS: automatic 2:1 balancing: cells before=", &
+      n_unbalanced,", after=",n_balanced
+  END SUBROUTINE TestAutomaticBalancing
 
 
   SUBROUTINE Require(condition,message)
