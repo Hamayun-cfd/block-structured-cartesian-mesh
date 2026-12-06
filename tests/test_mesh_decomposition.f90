@@ -181,6 +181,8 @@ CONTAINS
       END SELECT
     END DO
     CALL AssignGlobalIDs(blocks,n_global)
+    WRITE(*,'(A,3(I0,1X),A,I0)') "Embedded patch cells by level (0,1,2): ", &
+      n_level0,n_level1,n_level2,", total: ",n_global
     CALL Require(n_level0==64,"Only the cells outside the one-cell buffer and level-2 patch should remain level 0.")
     CALL Require(n_level1==80,"Level 1 should contain 16 embedded-patch cells and 64 one-cell-buffer cells.")
     CALL Require(n_level2==192,"The level-2 region excluding the embedded patch should contain 192 cells.")
