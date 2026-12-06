@@ -71,8 +71,9 @@ CONTAINS
     CALL ValidateRegions(cfg,regions,dx0,dy0,tol,ok,message)
     IF (.NOT.ok) RETURN
 
-    ! Region edges partition the domain into rectangular tiles. Each tile is
-    ! assigned the highest refinement level whose region contains its centre.
+    ! Region edges partition the domain into rectangular tiles. If regions
+    ! overlap by containment, the geometrically innermost region takes
+    ! precedence, regardless of whether its level is higher or lower.
     ALLOCATE(xcuts(2+2*SIZE(regions)),ycuts(2+2*SIZE(regions)))
     xcuts(1)=cfg%xmin
     xcuts(2)=cfg%xmax
@@ -304,7 +305,7 @@ CONTAINS
     REAL(dp), INTENT(IN) :: dx0,dy0,tol
     LOGICAL, INTENT(OUT) :: ok
     CHARACTER(LEN=*), INTENT(OUT) :: message
-    INTEGER :: a,b,parent_count
+    INTEGER :: a,b,related_count
     REAL(dp) :: spacing_x,spacing_y,ix,iy
 
     ok=.FALSE.
@@ -335,14 +336,17 @@ CONTAINS
         RETURN
       END IF
 
-      parent_count=0
+      related_count=0
       IF (regions(a)%level>1) THEN
         DO b=1,SIZE(regions)
           IF (regions(b)%level/=regions(a)%level-1) CYCLE
-          IF (ContainsRegion(regions(b),regions(a),tol)) parent_count=parent_count+1
+          ! Permit either conventional nesting (fine inside coarse) or a
+          ! coarser embedded patch (coarse inside fine).
+          IF (ContainsRegion(regions(b),regions(a),tol) .OR. &
+              ContainsRegion(regions(a),regions(b),tol)) related_count=related_count+1
         END DO
-        IF (parent_count/=1) THEN
-          message="Every level-L region must be contained in exactly one level-(L-1) region."
+        IF (related_count<1) THEN
+          message="Every level-L region must be nested with at least one level-(L-1) region."
           RETURN
         END IF
       END IF
@@ -355,16 +359,15 @@ CONTAINS
           message="Refinement regions at the same level must not overlap."
           RETURN
         END IF
-        IF (regions(a)%level<regions(b)%level) THEN
-          IF (.NOT.ContainsRegion(regions(a),regions(b),tol)) THEN
-            message="Regions at different levels may overlap only by full containment of the finer region."
-            RETURN
-          END IF
-        ELSE
-          IF (.NOT.ContainsRegion(regions(b),regions(a),tol)) THEN
-            message="Regions at different levels may overlap only by full containment of the finer region."
-            RETURN
-          END IF
+        IF (.NOT.ContainsRegion(regions(a),regions(b),tol) .AND. &
+            .NOT.ContainsRegion(regions(b),regions(a),tol)) THEN
+          message="Regions at different levels may overlap only by full geometric containment."
+          RETURN
+        END IF
+        IF (ContainsRegion(regions(a),regions(b),tol) .AND. &
+            ContainsRegion(regions(b),regions(a),tol)) THEN
+          message="Overlapping regions at different levels must have distinct bounds."
+          RETURN
         END IF
       END DO
     END DO
@@ -393,11 +396,18 @@ CONTAINS
     REAL(dp), INTENT(IN) :: x,y
     TYPE(RefinementRegionType), INTENT(IN) :: regions(:)
     INTEGER :: r
+    REAL(dp) :: area,best_area
     level=0
+    best_area=HUGE(1.0_dp)
     DO r=1,SIZE(regions)
-      IF (x>=regions(r)%xmin .AND. x<=regions(r)%xmax .AND. &
-          y>=regions(r)%ymin .AND. y<=regions(r)%ymax) THEN
-        level=MAX(level,regions(r)%level)
+      IF (x<regions(r)%xmin .OR. x>regions(r)%xmax .OR. &
+          y<regions(r)%ymin .OR. y>regions(r)%ymax) CYCLE
+      area=(regions(r)%xmax-regions(r)%xmin)*(regions(r)%ymax-regions(r)%ymin)
+      ! The smallest containing region is the innermost region. Its explicit
+      ! level overrides the level of every enclosing region.
+      IF (area<best_area) THEN
+        best_area=area
+        level=regions(r)%level
       END IF
     END DO
   END FUNCTION TileLevel
