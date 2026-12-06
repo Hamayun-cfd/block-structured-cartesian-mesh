@@ -524,36 +524,21 @@ CONTAINS
       IF (regions(a)%level>1) THEN
         DO b=1,SIZE(regions)
           IF (regions(b)%level/=regions(a)%level-1) CYCLE
-          ! Permit either conventional nesting (fine inside coarse) or a
-          ! coarser embedded patch (coarse inside fine).
-          IF (ContainsRegion(regions(b),regions(a),tol) .OR. &
-              ContainsRegion(regions(a),regions(b),tol)) related_count=related_count+1
+          ! A level-L region must intersect at least one level-(L-1)
+          ! region with positive area. Full containment is not required:
+          ! partial overlap is resolved by the local refinement precedence.
+          ix=MIN(regions(a)%xmax,regions(b)%xmax)-MAX(regions(a)%xmin,regions(b)%xmin)
+          iy=MIN(regions(a)%ymax,regions(b)%ymax)-MAX(regions(a)%ymin,regions(b)%ymin)
+          IF (ix>tol .AND. iy>tol) related_count=related_count+1
         END DO
         IF (related_count<1) THEN
-          message="Every level-L region must be nested with at least one level-(L-1) region."
+          message="Every level-L region must overlap at least one level-(L-1) region."
           RETURN
         END IF
       END IF
 
-      DO b=a+1,SIZE(regions)
-        ix=MIN(regions(a)%xmax,regions(b)%xmax)-MAX(regions(a)%xmin,regions(b)%xmin)
-        iy=MIN(regions(a)%ymax,regions(b)%ymax)-MAX(regions(a)%ymin,regions(b)%ymin)
-        IF (ix<=tol .OR. iy<=tol) CYCLE
-        IF (regions(a)%level==regions(b)%level) THEN
-          message="Refinement regions at the same level must not overlap."
-          RETURN
-        END IF
-        IF (.NOT.ContainsRegion(regions(a),regions(b),tol) .AND. &
-            .NOT.ContainsRegion(regions(b),regions(a),tol)) THEN
-          message="Regions at different levels may overlap only by full geometric containment."
-          RETURN
-        END IF
-        IF (ContainsRegion(regions(a),regions(b),tol) .AND. &
-            ContainsRegion(regions(b),regions(a),tol)) THEN
-          message="Overlapping regions at different levels must have distinct bounds."
-          RETURN
-        END IF
-      END DO
+      ! Positive-area overlaps are permitted at equal or different levels.
+      ! TileLevel resolves the local level without duplicating active cells.
     END DO
     ok=.TRUE.
     message="Refinement regions are valid and properly nested."
@@ -579,21 +564,46 @@ CONTAINS
   PURE INTEGER FUNCTION TileLevel(x,y,regions) RESULT(level)
     REAL(dp), INTENT(IN) :: x,y
     TYPE(RefinementRegionType), INTENT(IN) :: regions(:)
-    INTEGER :: r
+    INTEGER :: r,s,best_region,max_level
     REAL(dp) :: area,best_area
+    LOGICAL :: nested_candidates
+
     level=0
     best_area=HUGE(1.0_dp)
+    best_region=0
+    max_level=0
+    nested_candidates=.TRUE.
+
+    ! Determine whether all regions covering this point form a containment
+    ! chain. For a nested chain, preserve the established innermost-region
+    ! override (including an embedded coarser patch). If the covering regions
+    ! partially overlap without containment, use the highest requested level
+    ! in their intersection.
     DO r=1,SIZE(regions)
       IF (x<regions(r)%xmin .OR. x>regions(r)%xmax .OR. &
           y<regions(r)%ymin .OR. y>regions(r)%ymax) CYCLE
+      max_level=MAX(max_level,regions(r)%level)
+      DO s=r+1,SIZE(regions)
+        IF (x<regions(s)%xmin .OR. x>regions(s)%xmax .OR. &
+            y<regions(s)%ymin .OR. y>regions(s)%ymax) CYCLE
+        IF (.NOT.ContainsRegion(regions(r),regions(s),0.0_dp) .AND. &
+            .NOT.ContainsRegion(regions(s),regions(r),0.0_dp)) nested_candidates=.FALSE.
+      END DO
       area=(regions(r)%xmax-regions(r)%xmin)*(regions(r)%ymax-regions(r)%ymin)
-      ! The smallest containing region is the innermost region. Its explicit
-      ! level overrides the level of every enclosing region.
-      IF (area<best_area) THEN
+      IF (area<best_area .OR. &
+          (ABS(area-best_area)<=TINY(1.0_dp) .AND. best_region>0 .AND. &
+           regions(r)%level>regions(best_region)%level)) THEN
         best_area=area
-        level=regions(r)%level
+        best_region=r
       END IF
     END DO
+
+    IF (best_region==0) RETURN
+    IF (nested_candidates) THEN
+      level=regions(best_region)%level
+    ELSE
+      level=max_level
+    END IF
   END FUNCTION TileLevel
 
 
