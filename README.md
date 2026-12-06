@@ -16,7 +16,7 @@ The initial implementation is 2D and is intended as the foundation for a later 3
 - Face-overlap lengths for conservative interface operations.
 - Geometric validation for block bounds, interior overlap, and domain coverage.
 - VTK legacy unstructured-grid output for visualization.
-- Tecplot ASCII `.plt` output as one unified unstructured finite-element zone. Coincident vertices on block interfaces are merged into unique global nodes. Two files are written: `mesh.plt` includes cell-centred block, refinement-level, and global-cell identifiers; `mesh_geometry.plt` contains only nodal coordinates and element connectivity.
+- Tecplot ASCII `.plt` output as one unified unstructured finite-element zone. Coincident vertices on block interfaces are merged into unique global nodes. Two files are written: `mesh.plt` includes cell-centred block, refinement-level, global-cell identifiers, and a `Balance_Added` flag. The refinement plot overlays orange diagonal hatching on cells introduced by automatic 2:1 balancing, distinguishing balancing-created buffer cells from explicitly prescribed refinement regions. `mesh_geometry.plt` contains only nodal coordinates and element connectivity.
 - A compact five-block documentation mesh (108 cells) that preserves the same block topology and 2:1 coarse-to-fine spacing ratio, with readable global-cell-ID labels.
 - A detailed block-interface report containing block metadata, interface summaries, and every inter-block face connection.
 - A complete face-sharing cell-neighbour map, including same-block and inter-block neighbours, refinement-level relationships, face geometry, overlap fractions, and cell-centre distances.
