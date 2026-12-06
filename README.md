@@ -88,6 +88,29 @@ Run the decomposition tests with:
 make test
 ```
 
+Run the nested automatic-decomposition example and generate its mesh files:
+
+```bash
+make auto
+```
+
+Generate a refinement-level visualization and a diagnostic report:
+
+```bash
+make plot-auto
+```
+
+The plot colours cells by refinement level and outlines each generated block. Block IDs are annotated at block centres. The diagnostic report includes the domain bounds, node/cell/block counts, cell counts and areas by refinement level, block bounds and spacing, global-ID ranges, and geometric consistency checks. In particular, it checks whether the sum of cell areas matches the domain area and whether global cell IDs are unique.
+
+Generated files:
+
+- `results/automatic_mesh_refinement.png`: refinement-level plot with block outlines and block IDs.
+- `results/automatic_mesh_diagnostics.txt`: numerical summary and geometric checks.
+- `results/automatic_mesh.plt`: metadata-enabled Tecplot mesh.
+- `results/automatic_mesh.vtk`: VTK unstructured mesh.
+- `results/automatic_mesh_connectivity.txt`: block-interface connectivity.
+- `results/automatic_mesh_cell_neighbors.txt`: directed cell-neighbour data.
+
 ## Build and run
 
 Requirements: `gfortran` with Fortran 2008 support and `make`. The ID-labelled plot additionally requires Python 3, NumPy, and Matplotlib.
