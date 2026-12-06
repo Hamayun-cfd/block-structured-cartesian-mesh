@@ -11,7 +11,7 @@ ID_PLOT = examples/2d_local_refinement/plot_global_ids.py
 
 all: $(TARGET)
 
-$(TARGET): src/mesh_types.f90 examples/2d_local_refinement/main.f90
+$(TARGET): src/mesh_types.f90 src/cell_neighbors.f90 examples/2d_local_refinement/main.f90
 	mkdir -p $(BUILD_DIR) $(RESULTS_DIR)
 	$(FC) $(FFLAGS) -J$(BUILD_DIR) -I$(BUILD_DIR) $^ -o $@
 
