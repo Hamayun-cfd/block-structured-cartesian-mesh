@@ -23,4 +23,4 @@ plot: run
 	$(PYTHON) $(ID_PLOT) results/visualization_mesh.plt results/compact_mesh_global_cell_ids.png
 
 clean:
-	rm -rf $(BUILD_DIR) $(RESULTS_DIR)/*.vtk $(RESULTS_DIR)/*.plt $(RESULTS_DIR)/*.png *.mod
+	rm -rf $(BUILD_DIR) $(RESULTS_DIR)/*.vtk $(RESULTS_DIR)/*.plt $(RESULTS_DIR)/*.png $(RESULTS_DIR)/*_connectivity.txt $(RESULTS_DIR)/*_cell_neighbors.txt *.mod
