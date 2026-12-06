@@ -116,6 +116,58 @@ Each interface lists the adjacent faces and the number of cell-face connections.
 
 **Complete cell-level connectivity:** [View `visualization_mesh_connectivity.txt`](results/visualization_mesh_connectivity.txt). The report includes each interface's local cell indices, global cell IDs on both sides, and shared face-overlap length. Local cell indices use `i + (j-1)*nx`; global cell IDs are 1-based.
 
+<details>
+<summary>Show all 44 cell-face connections (global cell IDs and overlap lengths)</summary>
+
+| Interface | Connection | Block A | Global cell A | Block B | Global cell B | Overlap length |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 1 | 16 | 3 | 61 | 1.0 |
+| 1 | 2 | 1 | 17 | 3 | 62 | 1.0 |
+| 1 | 3 | 1 | 18 | 3 | 63 | 1.0 |
+| 1 | 4 | 1 | 19 | 3 | 64 | 1.0 |
+| 2 | 1 | 1 | 23 | 4 | 69 | 1.0 |
+| 2 | 2 | 1 | 24 | 4 | 70 | 1.0 |
+| 2 | 3 | 1 | 25 | 4 | 71 | 1.0 |
+| 2 | 4 | 1 | 26 | 4 | 72 | 1.0 |
+| 2 | 5 | 1 | 27 | 4 | 73 | 1.0 |
+| 2 | 6 | 1 | 28 | 4 | 74 | 1.0 |
+| 2 | 7 | 1 | 29 | 4 | 75 | 1.0 |
+| 2 | 8 | 1 | 30 | 4 | 76 | 1.0 |
+| 3 | 1 | 1 | 20 | 5 | 85 | 0.5 |
+| 3 | 2 | 1 | 20 | 5 | 86 | 0.5 |
+| 3 | 3 | 1 | 21 | 5 | 87 | 0.5 |
+| 3 | 4 | 1 | 21 | 5 | 88 | 0.5 |
+| 3 | 5 | 1 | 22 | 5 | 89 | 0.5 |
+| 3 | 6 | 1 | 22 | 5 | 90 | 0.5 |
+| 4 | 1 | 2 | 31 | 3 | 65 | 1.0 |
+| 4 | 2 | 2 | 32 | 3 | 66 | 1.0 |
+| 4 | 3 | 2 | 33 | 3 | 67 | 1.0 |
+| 4 | 4 | 2 | 34 | 3 | 68 | 1.0 |
+| 5 | 1 | 2 | 38 | 4 | 77 | 1.0 |
+| 5 | 2 | 2 | 39 | 4 | 78 | 1.0 |
+| 5 | 3 | 2 | 40 | 4 | 79 | 1.0 |
+| 5 | 4 | 2 | 41 | 4 | 80 | 1.0 |
+| 5 | 5 | 2 | 42 | 4 | 81 | 1.0 |
+| 5 | 6 | 2 | 43 | 4 | 82 | 1.0 |
+| 5 | 7 | 2 | 44 | 4 | 83 | 1.0 |
+| 5 | 8 | 2 | 45 | 4 | 84 | 1.0 |
+| 6 | 1 | 2 | 35 | 5 | 103 | 0.5 |
+| 6 | 2 | 2 | 35 | 5 | 104 | 0.5 |
+| 6 | 3 | 2 | 36 | 5 | 105 | 0.5 |
+| 6 | 4 | 2 | 36 | 5 | 106 | 0.5 |
+| 6 | 5 | 2 | 37 | 5 | 107 | 0.5 |
+| 6 | 6 | 2 | 37 | 5 | 108 | 0.5 |
+| 7 | 1 | 3 | 64 | 5 | 85 | 0.5 |
+| 7 | 2 | 3 | 64 | 5 | 91 | 0.5 |
+| 7 | 3 | 3 | 68 | 5 | 97 | 0.5 |
+| 7 | 4 | 3 | 68 | 5 | 103 | 0.5 |
+| 8 | 1 | 4 | 69 | 5 | 90 | 0.5 |
+| 8 | 2 | 4 | 69 | 5 | 96 | 0.5 |
+| 8 | 3 | 4 | 77 | 5 | 102 | 0.5 |
+| 8 | 4 | 4 | 77 | 5 | 108 | 0.5 |
+
+</details>
+
 The executable reports block and interface counts and writes `results/mesh.vtk`, `results/mesh.plt`, and `results/mesh_geometry.plt`. Both Tecplot files contain exactly one `FEQUADRILATERAL` zone for the complete domain, with shared block-interface nodes merged. The metadata file contains cell-centred block ID, refinement level, and global cell ID. The geometry-only file contains just the nodal X/Y coordinates and element connectivity.
 
 To remove generated files:
