@@ -68,6 +68,4 @@ PROGRAM automatic_decomposition_demo
   WRITE(*,'(A)') "Refinement levels present: 0, 1, and 2."
   WRITE(*,'(A)') TRIM(message)
 
-CONTAINS
-
 END PROGRAM automatic_decomposition_demo
