@@ -8,7 +8,7 @@ PROGRAM demo_2d_local_refinement
   TYPE(CellNeighborType), ALLOCATABLE :: visual_neighbors(:)
   INTEGER :: n_global,n_interfaces,b,q,total_connections
   INTEGER :: visual_n_global,visual_n_interfaces,visual_connections
-  INTEGER :: directed_neighbors,fine_to_coarse,bid,dir,k,gid
+  INTEGER :: directed_neighbors,fine_to_coarse,k,gid
   LOGICAL :: valid
   CHARACTER(LEN=200) :: message
 
