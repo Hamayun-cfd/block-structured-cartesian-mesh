@@ -210,7 +210,7 @@ CONTAINS
     WRITE(unit,'(A)') "[BLOCKS]"
     WRITE(unit,'(A)') "# id level nx ny xmin xmax ymin ymax dx dy global_id_start global_id_end"
     DO b=1,SIZE(blocks)
-      WRITE(unit,'(I0,1X,I0,1X,I0,1X,I0,1X,10(ES16.8,1X))') &
+      WRITE(unit,'(I0,1X,I0,1X,I0,1X,I0,1X,8(ES16.8,1X))') &
         blocks(b)%id,blocks(b)%level,blocks(b)%nx,blocks(b)%ny, &
         blocks(b)%xmin,blocks(b)%xmax,blocks(b)%ymin,blocks(b)%ymax, &
         blocks(b)%dx,blocks(b)%dy, &
@@ -242,7 +242,7 @@ CONTAINS
         cell_b=interfaces(q)%cell_b(k)
         gid_a=CellGlobalID(blocks(interfaces(q)%block_a),cell_a)
         gid_b=CellGlobalID(blocks(interfaces(q)%block_b),cell_b)
-        WRITE(unit,'(I0,1X,I0,1X,I0,1X,I0,1X,I0,1X,I0,1X,I0,1X,ES16.8)') &
+        WRITE(unit,'(I0,1X,I0,1X,I0,1X,I0,1X,I0,1X,I0,1X,I0,1X,I0,1X,ES16.8)') &
           q,k,interfaces(q)%block_a,cell_a,gid_a, &
           interfaces(q)%block_b,cell_b,gid_b,interfaces(q)%overlap_length(k)
       END DO
