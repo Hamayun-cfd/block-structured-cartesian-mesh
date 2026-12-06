@@ -232,6 +232,12 @@ The file `visualization_mesh_cell_neighbors.txt` is a whitespace-separated text 
 
 All coordinates, lengths, and distances are in the mesh's physical coordinate units. The normal is directed outward from the **current** cell, so the reciprocal neighbour row has the opposite normal.
 
+**Visual explanation of a coarse–fine interface**
+
+The following diagram uses the actual cell IDs and geometry from the compact mesh. Coarse cell 20 shares its NORTH face with fine cells 85 and 86. Each fine cell covers half of the coarse face, and the two overlap lengths add up to the full coarse-face length.
+
+![Coarse-fine cell-face connectivity showing two fine neighbours, overlap lengths, cell-centre displacement vectors, and outward face normals](docs/coarse_fine_interface.svg)
+
 **Worked example: one coarse cell connected to two fine cells**
 
 In the compact mesh, current cell 20 belongs to block 1 at level 0. Its NORTH face touches two level-1 cells, global IDs 85 and 86, in block 5. The following is the row for the connection from cell 20 to fine cell 85 (values are illustrative of the exact compact-mesh geometry):
