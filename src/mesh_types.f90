@@ -26,7 +26,7 @@ MODULE mesh_types
   END TYPE InterfaceType
 
   PUBLIC :: GenerateBlock, AssignGlobalIDs, BuildBlockConnectivity
-  PUBLIC :: ValidateMesh, WriteLegacyVTK
+  PUBLIC :: ValidateMesh, WriteLegacyVTK, WriteTecplot
 
 CONTAINS
 
@@ -323,5 +323,76 @@ CONTAINS
     END DO
     CLOSE(unit)
   END SUBROUTINE WriteLegacyVTK
+
+
+  SUBROUTINE WriteTecplot(blocks,filename)
+    TYPE(BlockType), INTENT(IN) :: blocks(:)
+    CHARACTER(LEN=*), INTENT(IN) :: filename
+    INTEGER :: b,i,j,unit,ios,npoints,nelements
+    INTEGER :: n1,n2,n3,n4
+
+    OPEN(NEWUNIT=unit,FILE=filename,STATUS="REPLACE",ACTION="WRITE",IOSTAT=ios)
+    IF (ios/=0) ERROR STOP "Unable to open Tecplot output file."
+
+    WRITE(unit,'(A)') 'TITLE = "Block-structured Cartesian mesh"'
+    WRITE(unit,'(A)') 'VARIABLES = "X" "Y" "Block_ID" "Refinement_Level" "Global_Cell_ID"'
+
+    DO b=1,SIZE(blocks)
+      npoints=(blocks(b)%nx+1)*(blocks(b)%ny+1)
+      nelements=blocks(b)%nx*blocks(b)%ny
+
+      WRITE(unit,'(A,I0,A,I0,A,I0,A)') 'ZONE T="Block ',blocks(b)%id, &
+        '", N=',npoints,', E=',nelements, &
+        ', DATAPACKING=BLOCK, ZONETYPE=FEQUADRILATERAL, VARLOCATION=([3-5]=CELLCENTERED)'
+
+      ! Nodal X coordinates.
+      DO j=0,blocks(b)%ny
+        DO i=0,blocks(b)%nx
+          WRITE(unit,'(ES24.16)') blocks(b)%xmin+REAL(i,dp)*blocks(b)%dx
+        END DO
+      END DO
+
+      ! Nodal Y coordinates.
+      DO j=0,blocks(b)%ny
+        DO i=0,blocks(b)%nx
+          WRITE(unit,'(ES24.16)') blocks(b)%ymin+REAL(j,dp)*blocks(b)%dy
+        END DO
+      END DO
+
+      ! Cell-centred block identifiers.
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          WRITE(unit,'(I0)') blocks(b)%id
+        END DO
+      END DO
+
+      ! Cell-centred refinement levels.
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          WRITE(unit,'(I0)') blocks(b)%level
+        END DO
+      END DO
+
+      ! Cell-centred global cell identifiers.
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          WRITE(unit,'(I0)') blocks(b)%global_id(i,j)
+        END DO
+      END DO
+
+      ! Tecplot FEQUADRILATERAL connectivity uses 1-based node indices.
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          n1=(j-1)*(blocks(b)%nx+1)+i
+          n2=n1+1
+          n4=j*(blocks(b)%nx+1)+i
+          n3=n4+1
+          WRITE(unit,'(4(I0,1X))') n1,n2,n3,n4
+        END DO
+      END DO
+    END DO
+
+    CLOSE(unit)
+  END SUBROUTINE WriteTecplot
 
 END MODULE mesh_types
