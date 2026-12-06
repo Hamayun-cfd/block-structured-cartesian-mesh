@@ -17,6 +17,8 @@ jobs:
         run: make
       - name: Run mesh regression example
         run: make run
+      - name: Test automatic and nested mesh decomposition
+        run: make test
       - name: Check VTK output
         run: test -s results/mesh.vtk
       - name: Check unified Tecplot outputs
