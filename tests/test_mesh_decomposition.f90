@@ -353,8 +353,12 @@ CONTAINS
           x=blocks(b)%xc(i,j)
           y=blocks(b)%yc(i,j)
           expected_level=ExpectedLevel13(x,y,tol)
-          CALL Require(blocks(b)%level==expected_level, &
-            "Level-1/level-3 case promoted outside the required level-1-cell buffer.")
+          IF (blocks(b)%level/=expected_level) THEN
+            WRITE(message,'(A,I0,A,I0,A,2(ES12.4,1X),A,I0)') &
+              "Level-1/level-3 mismatch in block ",b,", centre ",x,y, &
+              "; actual level ",blocks(b)%level
+            CALL Require(.FALSE.,TRIM(message))
+          END IF
         END DO
       END DO
     END DO
@@ -395,8 +399,12 @@ CONTAINS
           x=blocks(b)%xc(i,j)
           y=blocks(b)%yc(i,j)
           expected_level=ExpectedLevel24(x,y,tol)
-          CALL Require(blocks(b)%level==expected_level, &
-            "Level-2/level-4 case promoted outside the required level-2-cell buffer.")
+          IF (blocks(b)%level/=expected_level) THEN
+            WRITE(message,'(A,I0,A,2(ES12.4,1X),A,I0,A,I0)') &
+              "Level-2/level-4 mismatch in block ",b,", centre ",x,y, &
+              "; actual level ",blocks(b)%level,"; expected ",expected_level
+            CALL Require(.FALSE.,TRIM(message))
+          END IF
         END DO
       END DO
     END DO
