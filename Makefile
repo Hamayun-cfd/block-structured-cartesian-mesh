@@ -8,8 +8,9 @@ TARGET = $(BUILD_DIR)/mesh_demo
 TEST_TARGET = $(BUILD_DIR)/test_mesh_decomposition
 AUTO_TARGET = $(BUILD_DIR)/automatic_decomposition
 ID_PLOT = examples/2d_local_refinement/plot_global_ids.py
+AUTO_PLOT = examples/automatic_decomposition/plot_mesh_diagnostics.py
 
-.PHONY: all run test auto plot clean
+.PHONY: all run test auto plot plot-auto clean
 
 all: $(TARGET)
 
@@ -39,5 +40,8 @@ auto: $(AUTO_TARGET)
 plot: run
 	$(PYTHON) $(ID_PLOT) results/visualization_mesh.plt results/compact_mesh_global_cell_ids.png
 
+plot-auto: auto
+	$(PYTHON) $(AUTO_PLOT) results/automatic_mesh.plt results/automatic_mesh_refinement.png
+
 clean:
-	rm -rf $(BUILD_DIR) $(RESULTS_DIR)/*.vtk $(RESULTS_DIR)/*.plt $(RESULTS_DIR)/*.png $(RESULTS_DIR)/*_connectivity.txt $(RESULTS_DIR)/*_cell_neighbors.txt *.mod
+	rm -rf $(BUILD_DIR) $(RESULTS_DIR)/*.vtk $(RESULTS_DIR)/*.plt $(RESULTS_DIR)/*.png $(RESULTS_DIR)/*_connectivity.txt $(RESULTS_DIR)/*_cell_neighbors.txt $(RESULTS_DIR)/automatic_mesh_diagnostics.txt *.mod
