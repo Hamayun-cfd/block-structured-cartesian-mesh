@@ -74,7 +74,8 @@ CONTAINS
     ! Region edges partition the domain into rectangular tiles. If regions
     ! overlap by containment, the geometrically innermost region takes
     ! precedence, regardless of whether its level is higher or lower.
-    ALLOCATE(xcuts(2+2*SIZE(regions)),ycuts(2+2*SIZE(regions)))
+    ALLOCATE(xcuts(2+2*SIZE(regions)+cfg%base_nx+1), &
+             ycuts(2+2*SIZE(regions)+cfg%base_ny+1))
     xcuts(1)=cfg%xmin
     xcuts(2)=cfg%xmax
     ycuts(1)=cfg%ymin
@@ -91,6 +92,17 @@ CONTAINS
       nycut=nycut+1
       ycuts(nycut)=regions(r)%ymax
     END DO
+
+    ! Include base-cell boundaries. This ensures that a level-0 tile is
+    ! partitioned into individual coarse cells before 2:1 balancing.
+    DO i=0,cfg%base_nx
+      nxcut=nxcut+1
+      xcuts(nxcut)=cfg%xmin+REAL(i,dp)*dx0
+    END DO
+    DO j=0,cfg%base_ny
+      nycut=nycut+1
+      ycuts(nycut)=cfg%ymin+REAL(j,dp)*dy0
+    END DO
     CALL SortUnique(xcuts,nxcut,tol)
     CALL SortUnique(ycuts,nycut,tol)
     nxtile=nxcut-1
@@ -106,7 +118,8 @@ CONTAINS
     END DO
 
     n_promoted=0
-    IF (cfg%auto_balance) CALL BalanceTileLevels(tile_levels,n_promoted)
+    IF (cfg%auto_balance) CALL BalanceTileLevels(tile_levels,xcuts,ycuts, &
+      cfg%xmin,cfg%ymin,dx0,dy0,n_promoted)
 
     max_rect=nxtile*nytile
     ALLOCATE(rects(max_rect))
@@ -179,7 +192,7 @@ CONTAINS
     ok=.TRUE.
     IF (n_promoted>0) THEN
       WRITE(message,'(A,I0,A)') "Automatic decomposition completed; 2:1 balancing promoted ", &
-                                n_promoted," tiles."
+                                n_promoted," coarse-cell portions."
     ELSE IF (cfg%auto_balance) THEN
       message="Automatic decomposition completed; 2:1 balance already satisfied."
     ELSE
@@ -190,12 +203,14 @@ CONTAINS
 
 
 
-  SUBROUTINE BalanceTileLevels(levels,n_promoted)
+  SUBROUTINE BalanceTileLevels(levels,xcuts,ycuts,xmin,ymin,dx0,dy0,n_promoted)
     INTEGER, INTENT(INOUT) :: levels(:,:)
+    REAL(dp), INTENT(IN) :: xcuts(:),ycuts(:),xmin,ymin,dx0,dy0
     INTEGER, INTENT(OUT) :: n_promoted
-    INTEGER :: i,j,nx,ny,new_level
+    INTEGER :: i,j,nx,ny,coarse_i,coarse_j,coarse_level,fine_level
     INTEGER, ALLOCATABLE :: initial_levels(:,:)
     LOGICAL :: changed
+    REAL(dp) :: xmid,ymid,cell_area,promoted_area
 
     nx=SIZE(levels,1)
     ny=SIZE(levels,2)
@@ -204,9 +219,10 @@ CONTAINS
     n_promoted=0
     changed=.TRUE.
 
-    ! Monotone closure: promote the coarser tile whenever two face-adjacent
-    ! tiles differ by more than one level. Repetition propagates buffer
-    ! refinement until every face transition is 2:1 balanced.
+    ! Cell-based 2:1 closure. The coordinate cuts include the base-grid
+    ! boundaries, so every level-0 tile portion belongs to one base cell.
+    ! When a level jump is detected, promote all portions of that single
+    ! coarse cell, not the complete rectangular tile or an entire strip.
     DO WHILE (changed)
       changed=.FALSE.
 
@@ -214,13 +230,18 @@ CONTAINS
         DO i=1,nx-1
           IF (ABS(levels(i,j)-levels(i+1,j))<=1) CYCLE
           IF (levels(i,j)<levels(i+1,j)) THEN
-            new_level=levels(i+1,j)-1
-            levels(i,j)=new_level
+            coarse_i=i
+            coarse_j=j
+            coarse_level=levels(i,j)
+            fine_level=levels(i+1,j)
           ELSE
-            new_level=levels(i,j)-1
-            levels(i+1,j)=new_level
+            coarse_i=i+1
+            coarse_j=j
+            coarse_level=levels(i+1,j)
+            fine_level=levels(i,j)
           END IF
-          changed=.TRUE.
+          CALL PromoteBaseCell(levels,xcuts,ycuts,coarse_i,coarse_j, &
+            xmin,ymin,dx0,dy0,fine_level-1,coarse_level,changed)
         END DO
       END DO
 
@@ -228,18 +249,64 @@ CONTAINS
         DO i=1,nx
           IF (ABS(levels(i,j)-levels(i,j+1))<=1) CYCLE
           IF (levels(i,j)<levels(i,j+1)) THEN
-            new_level=levels(i,j+1)-1
-            levels(i,j)=new_level
+            coarse_i=i
+            coarse_j=j
+            coarse_level=levels(i,j)
+            fine_level=levels(i,j+1)
           ELSE
-            new_level=levels(i,j)-1
-            levels(i,j+1)=new_level
+            coarse_i=i
+            coarse_j=j+1
+            coarse_level=levels(i,j+1)
+            fine_level=levels(i,j)
           END IF
-          changed=.TRUE.
+          CALL PromoteBaseCell(levels,xcuts,ycuts,coarse_i,coarse_j, &
+            xmin,ymin,dx0,dy0,fine_level-1,coarse_level,changed)
         END DO
       END DO
     END DO
-    n_promoted=COUNT(levels>initial_levels)
+
+    ! Count the promoted area in units of the original level-0 cell area.
+    ! This reports a cell-equivalent count even if region boundaries split
+    ! an original coarse cell into multiple atomic tile portions.
+    promoted_area=0.0_dp
+    DO j=1,ny
+      DO i=1,nx
+        IF (levels(i,j)<=initial_levels(i,j)) CYCLE
+        cell_area=(xcuts(i+1)-xcuts(i))*(ycuts(j+1)-ycuts(j))
+        promoted_area=promoted_area+cell_area/(dx0*dy0)
+      END DO
+    END DO
+    n_promoted=NINT(promoted_area)
   END SUBROUTINE BalanceTileLevels
+
+
+  SUBROUTINE PromoteBaseCell(levels,xcuts,ycuts,ci,cj,xmin,ymin,dx0,dy0, &
+                             target_level,source_level,changed)
+    INTEGER, INTENT(INOUT) :: levels(:,:)
+    REAL(dp), INTENT(IN) :: xcuts(:),ycuts(:),xmin,ymin,dx0,dy0
+    INTEGER, INTENT(IN) :: ci,cj,target_level,source_level
+    LOGICAL, INTENT(INOUT) :: changed
+    INTEGER :: i,j,cell_i,cell_j,selected_i,selected_j
+    REAL(dp) :: xmid,ymid
+
+    xmid=0.5_dp*(xcuts(ci)+xcuts(ci+1))
+    ymid=0.5_dp*(ycuts(cj)+ycuts(cj+1))
+    selected_i=INT(FLOOR((xmid-xmin)/dx0))
+    selected_j=INT(FLOOR((ymid-ymin)/dy0))
+
+    DO j=1,SIZE(levels,2)
+      DO i=1,SIZE(levels,1)
+        IF (levels(i,j)/=source_level) CYCLE
+        xmid=0.5_dp*(xcuts(i)+xcuts(i+1))
+        ymid=0.5_dp*(ycuts(j)+ycuts(j+1))
+        cell_i=INT(FLOOR((xmid-xmin)/dx0))
+        cell_j=INT(FLOOR((ymid-ymin)/dy0))
+        IF (cell_i/=selected_i .OR. cell_j/=selected_j) CYCLE
+        levels(i,j)=target_level
+        changed=.TRUE.
+      END DO
+    END DO
+  END SUBROUTINE PromoteBaseCell
 
 
   SUBROUTINE ValidateRefinementTransitions(blocks,interfaces,ok,message)
