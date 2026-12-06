@@ -76,7 +76,7 @@ CONTAINS
         ga=LocalToGlobal(blocks(ba),la)
         gb=LocalToGlobal(blocks(bb),lb)
         CALL StoreNeighbor(blocks,ba,la,bb,lb,fa,interfaces(q)%overlap_length(k), &
-                           neighbors,counts,cursor)
+                           neighbors,cursor)
         CALL StoreNeighbor(blocks,bb,lb,ba,la,fb,interfaces(q)%overlap_length(k), &
                            neighbors,counts,cursor)
       END DO
@@ -84,7 +84,7 @@ CONTAINS
   END SUBROUTINE BuildCellNeighbors
 
   SUBROUTINE StoreNeighbor(blocks,current_block,current_local,neighbor_block,neighbor_local, &
-                            face,overlap,neighbors,counts,cursor)
+                            face,overlap,neighbors,cursor)
     TYPE(BlockType), INTENT(IN) :: blocks(:)
     INTEGER, INTENT(IN) :: current_block,current_local,neighbor_block,neighbor_local,face
     REAL(dp), INTENT(IN) :: overlap
@@ -209,7 +209,7 @@ CONTAINS
                 TRIM(face_name),"NO_NEIGHBOR"
             ELSE
               DO k=1,DirectionCount(neighbors(g),dir)
-                WRITE(unit,'(5(I0,1X),2(ES16.8,1X),A,1X,5(I0,1X),4(ES16.8,1X))') &
+                WRITE(unit,'(5(I0,1X),2(ES16.8,1X),A,1X,6(I0,1X),5(ES16.8,1X))') &
                   g,b,blocks(b)%level,i,j,blocks(b)%xc(i,j),blocks(b)%yc(i,j),face_name, &
                   NeighborID(neighbors(g),dir,k),NeighborBlock(neighbors(g),dir,k), &
                   NeighborLevel(neighbors(g),dir,k),NeighborLevelDifference(neighbors(g),dir,k), &
