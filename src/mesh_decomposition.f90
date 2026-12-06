@@ -1,0 +1,303 @@
+MODULE mesh_decomposition
+  USE mesh_types, ONLY: dp, BlockType, GenerateBlock
+  IMPLICIT NONE
+  PRIVATE
+
+  TYPE, PUBLIC :: MeshConfig
+    REAL(dp) :: xmin=0.0_dp, xmax=1.0_dp
+    REAL(dp) :: ymin=0.0_dp, ymax=1.0_dp
+    INTEGER :: base_nx=1, base_ny=1
+    INTEGER :: refinement_ratio=2
+  END TYPE MeshConfig
+
+  TYPE, PUBLIC :: RefinementRegionType
+    INTEGER :: level=1
+    REAL(dp) :: xmin=0.0_dp, xmax=0.0_dp
+    REAL(dp) :: ymin=0.0_dp, ymax=0.0_dp
+  END TYPE RefinementRegionType
+
+  TYPE :: RectangleType
+    REAL(dp) :: xmin=0.0_dp, xmax=0.0_dp
+    REAL(dp) :: ymin=0.0_dp, ymax=0.0_dp
+    INTEGER :: level=0
+    LOGICAL :: active=.FALSE.
+  END TYPE RectangleType
+
+  PUBLIC :: GenerateBlocksFromRegions
+
+CONTAINS
+
+  SUBROUTINE GenerateBlocksFromRegions(cfg,regions,blocks,ok,message)
+    TYPE(MeshConfig), INTENT(IN) :: cfg
+    TYPE(RefinementRegionType), INTENT(IN) :: regions(:)
+    TYPE(BlockType), ALLOCATABLE, INTENT(OUT) :: blocks(:)
+    LOGICAL, INTENT(OUT) :: ok
+    CHARACTER(LEN=*), INTENT(OUT) :: message
+
+    REAL(dp), ALLOCATABLE :: xcuts(:),ycuts(:)
+    INTEGER :: nxcut,nycut,nxtile,nytile,max_rect
+    INTEGER :: i,j,r,level,run_start,run_end,nrect,b
+    REAL(dp) :: xmid,ymid,tol,dx0,dy0,dx,dy
+    TYPE(RectangleType), ALLOCATABLE :: rects(:)
+    LOGICAL :: merge_found
+
+    ok=.FALSE.
+    message="Mesh decomposition failed."
+    IF (cfg%base_nx<1 .OR. cfg%base_ny<1) THEN
+      message="Base-grid dimensions must be positive."
+      RETURN
+    END IF
+    IF (cfg%refinement_ratio<2) THEN
+      message="The refinement ratio must be an integer greater than or equal to two."
+      RETURN
+    END IF
+    IF (cfg%xmax<=cfg%xmin .OR. cfg%ymax<=cfg%ymin) THEN
+      message="The computational domain bounds are invalid."
+      RETURN
+    END IF
+    IF (SIZE(regions)>0) THEN
+      IF (MAXVAL(regions%level)>20) THEN
+        message="Refinement levels above 20 are not supported."
+        RETURN
+      END IF
+    END IF
+
+    dx0=(cfg%xmax-cfg%xmin)/REAL(cfg%base_nx,dp)
+    dy0=(cfg%ymax-cfg%ymin)/REAL(cfg%base_ny,dp)
+    tol=1.0E-10_dp*MAX(1.0_dp,ABS(cfg%xmin),ABS(cfg%xmax),ABS(cfg%ymin),ABS(cfg%ymax))
+
+    CALL ValidateRegions(cfg,regions,dx0,dy0,tol,ok,message)
+    IF (.NOT.ok) RETURN
+
+    ! Region edges partition the domain into rectangular tiles. Each tile is
+    ! assigned the highest refinement level whose region contains its centre.
+    ALLOCATE(xcuts(2+2*SIZE(regions)),ycuts(2+2*SIZE(regions)))
+    xcuts(1)=cfg%xmin
+    xcuts(2)=cfg%xmax
+    ycuts(1)=cfg%ymin
+    ycuts(2)=cfg%ymax
+    nxcut=2
+    nycut=2
+    DO r=1,SIZE(regions)
+      nxcut=nxcut+1
+      xcuts(nxcut)=regions(r)%xmin
+      nxcut=nxcut+1
+      xcuts(nxcut)=regions(r)%xmax
+      nycut=nycut+1
+      ycuts(nycut)=regions(r)%ymin
+      nycut=nycut+1
+      ycuts(nycut)=regions(r)%ymax
+    END DO
+    CALL SortUnique(xcuts,nxcut,tol)
+    CALL SortUnique(ycuts,nycut,tol)
+    nxtile=nxcut-1
+    nytile=nycut-1
+
+    max_rect=nxtile*nytile
+    ALLOCATE(rects(max_rect))
+    nrect=0
+
+    ! Form horizontal runs of equal refinement level, then merge matching
+    ! runs vertically. This produces rectangular blocks rather than one
+    ! block per atomic tile.
+    DO j=1,nytile
+      i=1
+      DO WHILE (i<=nxtile)
+        xmid=0.5_dp*(xcuts(i)+xcuts(i+1))
+        ymid=0.5_dp*(ycuts(j)+ycuts(j+1))
+        level=TileLevel(xmid,ymid,regions)
+        run_start=i
+        run_end=i
+        DO WHILE (run_end<nxtile)
+          xmid=0.5_dp*(xcuts(run_end+1)+xcuts(run_end+2))
+          IF (TileLevel(xmid,ymid,regions)/=level) EXIT
+          run_end=run_end+1
+        END DO
+
+        merge_found=.FALSE.
+        DO r=1,nrect
+          IF (.NOT.rects(r)%active) CYCLE
+          IF (rects(r)%level/=level) CYCLE
+          IF (ABS(rects(r)%xmin-xcuts(run_start))>tol) CYCLE
+          IF (ABS(rects(r)%xmax-xcuts(run_end+1))>tol) CYCLE
+          IF (ABS(rects(r)%ymax-ycuts(j))>tol) CYCLE
+          rects(r)%ymax=ycuts(j+1)
+          merge_found=.TRUE.
+          EXIT
+        END DO
+        IF (.NOT.merge_found) THEN
+          nrect=nrect+1
+          rects(nrect)%xmin=xcuts(run_start)
+          rects(nrect)%xmax=xcuts(run_end+1)
+          rects(nrect)%ymin=ycuts(j)
+          rects(nrect)%ymax=ycuts(j+1)
+          rects(nrect)%level=level
+          rects(nrect)%active=.TRUE.
+        END IF
+        i=run_end+1
+      END DO
+    END DO
+
+    ALLOCATE(blocks(nrect))
+    DO b=1,nrect
+      dx=dx0/REAL(cfg%refinement_ratio**rects(b)%level,dp)
+      dy=dy0/REAL(cfg%refinement_ratio**rects(b)%level,dp)
+      blocks(b)%id=b
+      blocks(b)%level=rects(b)%level
+      blocks(b)%xmin=rects(b)%xmin
+      blocks(b)%xmax=rects(b)%xmax
+      blocks(b)%ymin=rects(b)%ymin
+      blocks(b)%ymax=rects(b)%ymax
+      blocks(b)%nx=NINT((rects(b)%xmax-rects(b)%xmin)/dx)
+      blocks(b)%ny=NINT((rects(b)%ymax-rects(b)%ymin)/dy)
+      IF (blocks(b)%nx<1 .OR. blocks(b)%ny<1) THEN
+        DEALLOCATE(blocks)
+        message="A generated block has an invalid cell count."
+        RETURN
+      END IF
+      IF (ABS(REAL(blocks(b)%nx,dp)*dx-(rects(b)%xmax-rects(b)%xmin))>tol .OR. &
+          ABS(REAL(blocks(b)%ny,dp)*dy-(rects(b)%ymax-rects(b)%ymin))>tol) THEN
+        DEALLOCATE(blocks)
+        message="A refinement boundary is not aligned with its level grid."
+        RETURN
+      END IF
+      CALL GenerateBlock(blocks(b))
+    END DO
+
+    ok=.TRUE.
+    message="Automatic block decomposition completed successfully."
+  END SUBROUTINE GenerateBlocksFromRegions
+
+
+  SUBROUTINE ValidateRegions(cfg,regions,dx0,dy0,tol,ok,message)
+    TYPE(MeshConfig), INTENT(IN) :: cfg
+    TYPE(RefinementRegionType), INTENT(IN) :: regions(:)
+    REAL(dp), INTENT(IN) :: dx0,dy0,tol
+    LOGICAL, INTENT(OUT) :: ok
+    CHARACTER(LEN=*), INTENT(OUT) :: message
+    INTEGER :: a,b,parent_count
+    REAL(dp) :: spacing_x,spacing_y,ix,iy
+
+    ok=.FALSE.
+    message="Invalid refinement-region definition."
+    DO a=1,SIZE(regions)
+      IF (regions(a)%level<1) THEN
+        message="Refinement-region levels must be greater than or equal to one."
+        RETURN
+      END IF
+      IF (regions(a)%xmax<=regions(a)%xmin .OR. regions(a)%ymax<=regions(a)%ymin) THEN
+        message="A refinement region has invalid bounds."
+        RETURN
+      END IF
+      IF (regions(a)%xmin<cfg%xmin-tol .OR. regions(a)%xmax>cfg%xmax+tol .OR. &
+          regions(a)%ymin<cfg%ymin-tol .OR. regions(a)%ymax>cfg%ymax+tol) THEN
+        message="A refinement region lies outside the computational domain."
+        RETURN
+      END IF
+
+      ! A level-L patch must align with level-(L-1) cell boundaries.
+      spacing_x=dx0/REAL(cfg%refinement_ratio**(regions(a)%level-1),dp)
+      spacing_y=dy0/REAL(cfg%refinement_ratio**(regions(a)%level-1),dp)
+      IF (.NOT.IsGridAligned(regions(a)%xmin,cfg%xmin,spacing_x,tol) .OR. &
+          .NOT.IsGridAligned(regions(a)%xmax,cfg%xmin,spacing_x,tol) .OR. &
+          .NOT.IsGridAligned(regions(a)%ymin,cfg%ymin,spacing_y,tol) .OR. &
+          .NOT.IsGridAligned(regions(a)%ymax,cfg%ymin,spacing_y,tol)) THEN
+        message="A refinement region must align with its immediate coarser-level grid."
+        RETURN
+      END IF
+
+      parent_count=0
+      IF (regions(a)%level>1) THEN
+        DO b=1,SIZE(regions)
+          IF (regions(b)%level/=regions(a)%level-1) CYCLE
+          IF (ContainsRegion(regions(b),regions(a),tol)) parent_count=parent_count+1
+        END DO
+        IF (parent_count/=1) THEN
+          message="Every level-L region must be contained in exactly one level-(L-1) region."
+          RETURN
+        END IF
+      END IF
+
+      DO b=a+1,SIZE(regions)
+        ix=MIN(regions(a)%xmax,regions(b)%xmax)-MAX(regions(a)%xmin,regions(b)%xmin)
+        iy=MIN(regions(a)%ymax,regions(b)%ymax)-MAX(regions(a)%ymin,regions(b)%ymin)
+        IF (ix<=tol .OR. iy<=tol) CYCLE
+        IF (regions(a)%level==regions(b)%level) THEN
+          message="Refinement regions at the same level must not overlap."
+          RETURN
+        END IF
+        IF (regions(a)%level<regions(b)%level) THEN
+          IF (.NOT.ContainsRegion(regions(a),regions(b),tol)) THEN
+            message="Regions at different levels may overlap only by full containment of the finer region."
+            RETURN
+          END IF
+        ELSE
+          IF (.NOT.ContainsRegion(regions(b),regions(a),tol)) THEN
+            message="Regions at different levels may overlap only by full containment of the finer region."
+            RETURN
+          END IF
+        END IF
+      END DO
+    END DO
+    ok=.TRUE.
+    message="Refinement regions are valid and properly nested."
+  END SUBROUTINE ValidateRegions
+
+
+  PURE LOGICAL FUNCTION ContainsRegion(outer,inner,tol)
+    TYPE(RefinementRegionType), INTENT(IN) :: outer,inner
+    REAL(dp), INTENT(IN) :: tol
+    ContainsRegion=inner%xmin>=outer%xmin-tol .AND. inner%xmax<=outer%xmax+tol .AND. &
+                   inner%ymin>=outer%ymin-tol .AND. inner%ymax<=outer%ymax+tol
+  END FUNCTION ContainsRegion
+
+
+  PURE LOGICAL FUNCTION IsGridAligned(value,origin,spacing,tol)
+    REAL(dp), INTENT(IN) :: value,origin,spacing,tol
+    REAL(dp) :: nearest
+    nearest=ANINT((value-origin)/spacing)
+    IsGridAligned=ABS(value-(origin+nearest*spacing))<=tol
+  END FUNCTION IsGridAligned
+
+
+  PURE INTEGER FUNCTION TileLevel(x,y,regions) RESULT(level)
+    REAL(dp), INTENT(IN) :: x,y
+    TYPE(RefinementRegionType), INTENT(IN) :: regions(:)
+    INTEGER :: r
+    level=0
+    DO r=1,SIZE(regions)
+      IF (x>=regions(r)%xmin .AND. x<=regions(r)%xmax .AND. &
+          y>=regions(r)%ymin .AND. y<=regions(r)%ymax) THEN
+        level=MAX(level,regions(r)%level)
+      END IF
+    END DO
+  END FUNCTION TileLevel
+
+
+  SUBROUTINE SortUnique(values,n,tol)
+    REAL(dp), INTENT(INOUT) :: values(:)
+    INTEGER, INTENT(INOUT) :: n
+    REAL(dp), INTENT(IN) :: tol
+    INTEGER :: i,j,k
+    REAL(dp) :: value
+    DO i=2,n
+      value=values(i)
+      j=i-1
+      DO WHILE (j>=1)
+        IF (values(j)<=value) EXIT
+        values(j+1)=values(j)
+        j=j-1
+      END DO
+      values(j+1)=value
+    END DO
+    k=1
+    DO i=2,n
+      IF (ABS(values(i)-values(k))>tol) THEN
+        k=k+1
+        values(k)=values(i)
+      END IF
+    END DO
+    n=k
+  END SUBROUTINE SortUnique
+
+END MODULE mesh_decomposition
