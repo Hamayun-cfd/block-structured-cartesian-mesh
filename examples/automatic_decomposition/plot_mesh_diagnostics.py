@@ -16,6 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.collections import LineCollection, PolyCollection
 from matplotlib.patches import Rectangle
+from matplotlib.lines import Line2D
 import numpy as np
 
 
@@ -142,7 +143,7 @@ def build_diagnostics(nodes, polygons, areas, block_ids, levels, global_ids):
     return "\n".join(lines) + "\n"
 
 
-def plot_mesh(nodes, polygons, centers, block_ids, levels, output: Path, show_block_ids: bool):
+def plot_mesh(nodes, polygons, centers, block_ids, levels, output: Path, show_block_ids: bool, show_embedded_buffer_reference: bool = False):
     output.parent.mkdir(parents=True, exist_ok=True)
     unique_levels = sorted(np.unique(levels))
     cmap = plt.get_cmap("viridis", max(unique_levels) + 1)
@@ -215,6 +216,51 @@ def plot_mesh(nodes, polygons, centers, block_ids, levels, output: Path, show_bl
                 zorder=5,
             )
 
+    if show_embedded_buffer_reference:
+        # Reference geometry for the embedded-coarse-patch regression case.
+        # Orange outlines mark the four expected one-base-cell buffer strips.
+        buffer_rectangles = [
+            (1.0, 2.0, 2.0, 4.0),
+            (6.0, 2.0, 1.0, 4.0),
+            (2.0, 1.0, 4.0, 1.0),
+            (2.0, 6.0, 4.0, 1.0),
+        ]
+        for x0, y0, width, height in buffer_rectangles:
+            ax.add_patch(
+                Rectangle(
+                    (x0, y0), width, height, fill=False,
+                    edgecolor="darkorange", linewidth=2.0,
+                    linestyle="--", zorder=7,
+                )
+            )
+        # Black dashed: prescribed level-2 patch. Black dotted: embedded
+        # level-1 patch. The four orange rectangles exclude diagonal corners.
+        ax.add_patch(
+            Rectangle(
+                (2.0, 2.0), 4.0, 4.0, fill=False,
+                edgecolor="black", linewidth=1.8,
+                linestyle="--", zorder=7,
+            )
+        )
+        ax.add_patch(
+            Rectangle(
+                (3.0, 3.0), 2.0, 2.0, fill=False,
+                edgecolor="black", linewidth=1.8,
+                linestyle=":", zorder=7,
+            )
+        )
+        ax.legend(
+            handles=[
+                Line2D([0], [0], color="darkorange", linewidth=2.0,
+                       linestyle="--", label="Expected one-cell buffer"),
+                Line2D([0], [0], color="black", linewidth=1.8,
+                       linestyle="--", label="Prescribed level-2 region"),
+                Line2D([0], [0], color="black", linewidth=1.8,
+                       linestyle=":", label="Embedded level-1 region"),
+            ],
+            loc="upper right", framealpha=0.95,
+        )
+
     colorbar = fig.colorbar(collection, ax=ax, ticks=unique_levels, shrink=0.88)
     colorbar.set_label("Refinement level")
     xmin, ymin = nodes.min(axis=0)
@@ -247,10 +293,15 @@ def main():
         "--no-block-ids", action="store_true",
         help="Do not annotate the centre of each block with its block ID."
     )
+    parser.add_argument(
+        "--show-embedded-buffer-reference", action="store_true",
+        help="Overlay expected buffer strips and prescribed patch boundaries "
+             "for the embedded-coarse-patch regression case."
+    )
     args = parser.parse_args()
 
     nodes, polygons, centers, areas, block_ids, levels, global_ids = read_tecplot_mesh(args.input)
-    plot_mesh(nodes, polygons, centers, block_ids, levels, args.output, not args.no_block_ids)
+    plot_mesh(nodes, polygons, centers, block_ids, levels, args.output, not args.no_block_ids, args.show_embedded_buffer_reference)
 
     report = build_diagnostics(nodes, polygons, areas, block_ids, levels, global_ids)
     args.report.parent.mkdir(parents=True, exist_ok=True)
