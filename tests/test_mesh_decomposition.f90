@@ -7,6 +7,7 @@ PROGRAM test_mesh_decomposition
   CALL TestExistingFiveBlockCase()
   CALL TestNestedRefinement()
   CALL TestMultipleLevelOneRegions()
+  CALL TestOverlappingRegions()
   CALL TestEmbeddedCoarsePatch()
   CALL TestInvalidNesting()
   CALL TestRefinementBalanceViolation()
@@ -129,6 +130,75 @@ CONTAINS
     WRITE(*,'(A,I0,A,I0)') "PASS: multiple disjoint level-1 regions: blocks=", &
       SIZE(blocks),", active cells=",n_global
   END SUBROUTINE TestMultipleLevelOneRegions
+
+  SUBROUTINE TestOverlappingRegions()
+    TYPE(MeshConfig) :: cfg
+    TYPE(RefinementRegionType) :: regions(3)
+    TYPE(BlockType), ALLOCATABLE :: blocks(:)
+    TYPE(InterfaceType), ALLOCATABLE :: interfaces(:)
+    INTEGER :: n_global,n_interfaces,b,i,j
+    LOGICAL :: ok,found_same_level_overlap,found_mixed_level_overlap
+    REAL(dp) :: x,y,tol
+    CHARACTER(LEN=256) :: message
+
+    cfg%xmin=0.0_dp; cfg%xmax=8.0_dp
+    cfg%ymin=0.0_dp; cfg%ymax=8.0_dp
+    cfg%base_nx=8; cfg%base_ny=8
+    cfg%refinement_ratio=2
+    cfg%auto_balance=.TRUE.
+
+    ! Two partially overlapping level-1 regions. A level-2 patch
+    ! partially overlaps both, so the local maximum level must prevail
+    ! in the mixed-level intersection.
+    regions(1)%level=1
+    regions(1)%xmin=1.0_dp; regions(1)%xmax=5.0_dp
+    regions(1)%ymin=1.0_dp; regions(1)%ymax=5.0_dp
+    regions(2)%level=1
+    regions(2)%xmin=3.0_dp; regions(2)%xmax=7.0_dp
+    regions(2)%ymin=3.0_dp; regions(2)%ymax=7.0_dp
+    regions(3)%level=2
+    regions(3)%xmin=4.0_dp; regions(3)%xmax=6.0_dp
+    regions(3)%ymin=4.0_dp; regions(3)%ymax=6.0_dp
+
+    CALL GenerateBlocksFromRegions(cfg,regions,blocks,ok,message)
+    CALL Require(ok,"Overlapping same-/different-level regions: "//TRIM(message))
+    CALL ValidateMesh(blocks,cfg%xmin,cfg%xmax,cfg%ymin,cfg%ymax,ok,message)
+    CALL Require(ok,"Overlapping-region mesh geometric validation: "//TRIM(message))
+    CALL AssignGlobalIDs(blocks,n_global)
+    CALL BuildBlockConnectivity(blocks,interfaces,n_interfaces)
+    CALL ValidateRefinementTransitions(blocks,interfaces,ok,message)
+    CALL Require(ok,"Overlapping-region 2:1 balance validation: "//TRIM(message))
+
+    found_same_level_overlap=.FALSE.
+    found_mixed_level_overlap=.FALSE.
+    tol=1.0E-10_dp
+    DO b=1,SIZE(blocks)
+      DO j=1,blocks(b)%ny
+        DO i=1,blocks(b)%nx
+          x=blocks(b)%xc(i,j)
+          y=blocks(b)%yc(i,j)
+          IF (x>3.0_dp+tol .AND. x<4.0_dp-tol .AND. &
+              y>3.0_dp+tol .AND. y<4.0_dp-tol) THEN
+            CALL Require(blocks(b)%level==1, &
+              "The overlap of the two level-1 regions must remain level 1 outside the level-2 patch.")
+            found_same_level_overlap=.TRUE.
+          END IF
+          IF (x>4.0_dp+tol .AND. x<5.0_dp-tol .AND. &
+              y>4.0_dp+tol .AND. y<5.0_dp-tol) THEN
+            CALL Require(blocks(b)%level==2, &
+              "The partial level-1/level-2 intersection must use level 2.")
+            found_mixed_level_overlap=.TRUE.
+          END IF
+        END DO
+      END DO
+    END DO
+    CALL Require(found_same_level_overlap,"No cells were found in the same-level overlap.")
+    CALL Require(found_mixed_level_overlap,"No cells were found in the mixed-level overlap.")
+
+    WRITE(*,'(A,I0,A,I0)') "PASS: overlapping regions at equal and different levels: blocks=", &
+      SIZE(blocks),", active cells=",n_global
+  END SUBROUTINE TestOverlappingRegions
+
 
   SUBROUTINE TestEmbeddedCoarsePatch()
     TYPE(MeshConfig) :: cfg
