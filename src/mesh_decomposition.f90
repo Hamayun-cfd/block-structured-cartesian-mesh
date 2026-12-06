@@ -233,7 +233,6 @@ CONTAINS
             new_level=levels(i,j)-1
             levels(i,j+1)=new_level
           END IF
-          n_promoted=n_promoted+1
           changed=.TRUE.
         END DO
       END DO
