@@ -388,6 +388,15 @@ CONTAINS
 
     CALL GenerateBlocksFromRegions(cfg,regions24,blocks,ok,message)
     CALL Require(ok,"Level-2/level-4 embedded-patch balancing: "//TRIM(message))
+    DO b=1,SIZE(blocks)
+      CALL Require(ALLOCATED(blocks(b)%active), &
+        "Generated level-2/level-4 block has no active-cell array.")
+      CALL Require(ALLOCATED(blocks(b)%global_id), &
+        "Generated level-2/level-4 block has no global-ID array.")
+      CALL Require(SIZE(blocks(b)%active,1)==blocks(b)%nx .AND. &
+                   SIZE(blocks(b)%active,2)==blocks(b)%ny, &
+        "Generated level-2/level-4 block dimensions do not match its active-cell array.")
+    END DO
     CALL AssignGlobalIDs(blocks,n_global)
     CALL BuildBlockConnectivity(blocks,interfaces,b)
     CALL ValidateRefinementTransitions(blocks,interfaces,ok,message)
