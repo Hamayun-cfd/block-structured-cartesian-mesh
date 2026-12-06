@@ -197,21 +197,65 @@ The map stores
 
 There are 20 directed fine-to-coarse neighbour records in this compact example. For a coarse cell face adjacent to two fine cells, the coarse cell has two entries in that directional list; each fine cell has one reciprocal entry pointing back to the coarse cell.
 
-**Geometric information available for each neighbour**
+**Neighbour report: variable definitions and column order**
 
-| Field | Meaning | Potential IBM use |
-|---|---|---|
-| Global cell ID | Unique ID of the neighbour | Fast cell lookup |
-| Block ID and refinement level | Neighbour's block metadata | Block and AMR-level identification |
-| Local cell ID and \((i,j)\) | Structured index inside the neighbour block | Local array access |
-| Neighbour cell centre \((x,y)\) | Physical centre coordinates | Interpolation stencil geometry |
-| Centre displacement \((\Delta x,\Delta y)\) | Neighbour centre minus current centre | Directional stencil construction |
-| Face centre \((x_f,y_f)\) | Centre of the shared face segment | Face-based interpolation and flux operations |
-| Outward normal \((n_x,n_y)\) | Unit normal pointing out of the current cell | Flux orientation and face operations |
-| Tangential offset | Centre displacement along the face | Nonconforming-interface interpolation |
-| Overlap length | Length of the shared face segment | Conservative flux aggregation |
-| Face fraction | Overlap divided by current cell face length | Coarse/fine face coverage |
-| Normal distance | Cell-centre separation normal to the face | Gradient and interpolation calculations |
+The file `visualization_mesh_cell_neighbors.txt` is a whitespace-separated text report. Each data row with a neighbour contains 26 columns in the exact order below. The names in the first column match the header written to the file.
+
+| # | Variable | Description |
+|---:|---|---|
+| 1 | `global_id` | Global ID of the current cell. |
+| 2 | `block_id` | Block ID containing the current cell. |
+| 3 | `level` | Refinement level of the current cell; level 0 is the coarsest level in this example. |
+| 4 | `i` | Current cell's local x-index inside its block, starting at 1. |
+| 5 | `j` | Current cell's local y-index inside its block, starting at 1. |
+| 6 | `x_center` | x-coordinate of the current cell centre. |
+| 7 | `y_center` | y-coordinate of the current cell centre. |
+| 8 | `face` | Current cell face through which the neighbour is connected: `WEST`, `EAST`, `SOUTH`, or `NORTH`. |
+| 9 | `neighbor_global_id` | Global ID of the neighbouring cell. |
+| 10 | `neighbor_block_id` | Block ID containing the neighbouring cell. |
+| 11 | `neighbor_level` | Refinement level of the neighbouring cell. |
+| 12 | `level_difference` | Neighbour level minus current-cell level. Zero means same level; positive means the neighbour is finer; negative means it is coarser. |
+| 13 | `neighbor_i` | Neighbour's local x-index inside its block. |
+| 14 | `neighbor_j` | Neighbour's local y-index inside its block. |
+| 15 | `neighbor_x` | x-coordinate of the neighbour cell centre. |
+| 16 | `neighbor_y` | y-coordinate of the neighbour cell centre. |
+| 17 | `center_dx` | `neighbor_x - x_center`: x displacement from current to neighbour centre. |
+| 18 | `center_dy` | `neighbor_y - y_center`: y displacement from current to neighbour centre. |
+| 19 | `face_center_x` | x-coordinate of the centre of the shared face segment. |
+| 20 | `face_center_y` | y-coordinate of the centre of the shared face segment. |
+| 21 | `normal_x` | x-component of the unit normal pointing outward from the current cell. |
+| 22 | `normal_y` | y-component of the unit normal pointing outward from the current cell. |
+| 23 | `tangential_offset` | Centre displacement projected along the current face: `center_dy` for WEST/EAST, `center_dx` for SOUTH/NORTH. |
+| 24 | `overlap` | Physical length of the shared face segment. |
+| 25 | `face_fraction` | `overlap` divided by the full length of the current cell face. A complete face connection has a total fraction of 1 when all its neighbour segments are summed. |
+| 26 | `normal_distance` | Absolute distance between cell centres in the face-normal direction. |
+
+All coordinates, lengths, and distances are in the mesh's physical coordinate units. The normal is directed outward from the **current** cell, so the reciprocal neighbour row has the opposite normal.
+
+**Worked example: one coarse cell connected to two fine cells**
+
+In the compact mesh, current cell 20 belongs to block 1 at level 0. Its NORTH face touches two level-1 cells, global IDs 85 and 86, in block 5. The following is the row for the connection from cell 20 to fine cell 85 (values are illustrative of the exact compact-mesh geometry):
+
+```text
+20 1 0 5 2 -0.5 -1.5 NORTH 85 5 1 1 1 1 -0.75 -0.75 -0.25 0.75 -0.75 -1.0 0 1 -0.25 0.5 0.5 0.75
+```
+
+Read the row as follows:
+
+- Current cell: global ID 20, block 1, level 0, local index `(i,j)=(5,2)`, centre `(-0.5,-1.5)`.
+- Face: `NORTH`; the outward unit normal is `(0,1)`.
+- Neighbour: global ID 85, block 5, level 1, local index `(1,1)`, centre `(-0.75,-0.75)`.
+- Refinement: `level_difference = 1 - 0 = +1`, so the neighbour is finer.
+- Centre displacement: `(center_dx,center_dy)=(-0.25,0.75)`.
+- Shared face-segment centre: `(-0.75,-1.0)`.
+- Overlap: `0.5`; current coarse face length is `1.0`, so `face_fraction=0.5`.
+- Normal distance: `0.75`; tangential offset: `-0.25`.
+
+The second fine neighbour (cell 86) occupies the other half of the coarse face. Its overlap is also 0.5, so the two face fractions sum to 1.0. The reciprocal rows for fine cells point back to coarse cell 20 and have the opposite outward normal.
+
+**Boundary rows**
+
+If a cell face has no face-sharing neighbour, the report writes the current-cell fields followed by the face name and `NO_NEIGHBOR`. These boundary-marker rows do not contain neighbour geometry columns 9–26 because no neighbour exists. Boundary-condition types are not assigned yet.
 
 **Boundary interpretation:** `NO_NEIGHBOR` means that no face-sharing cell was found in that direction. In the present complete domain tiling, these are the outer physical-domain faces. Explicit boundary-condition types (inlet, outlet, wall, symmetry, etc.) are a separate feature planned for a later stage.
 
