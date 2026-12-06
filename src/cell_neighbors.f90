@@ -139,6 +139,8 @@ CONTAINS
     item%center_dx=item%x_center-blocks(current_block)%xc(i,j)
     item%center_dy=item%y_center-blocks(current_block)%yc(i,j)
     item%overlap_length=overlap
+    item%normal_x=0.0_dp
+    item%normal_y=0.0_dp
 
     xlo=MAX(blocks(current_block)%xmin+REAL(i-1,dp)*blocks(current_block)%dx, &
             blocks(neighbor_block)%xmin+REAL(ni-1,dp)*blocks(neighbor_block)%dx)
