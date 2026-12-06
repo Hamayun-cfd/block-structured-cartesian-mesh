@@ -354,9 +354,9 @@ CONTAINS
           y=blocks(b)%yc(i,j)
           expected_level=ExpectedLevel13(x,y,tol)
           IF (blocks(b)%level/=expected_level) THEN
-            WRITE(message,'(A,I0,A,I0,A,2(ES12.4,1X),A,I0)') &
+            WRITE(message,'(A,I0,A,2(ES12.4,1X),A,I0,A,I0)') &
               "Level-1/level-3 mismatch in block ",b,", centre ",x,y, &
-              "; actual level ",blocks(b)%level
+              "; actual level ",blocks(b)%level,"; expected ",expected_level
             CALL Require(.FALSE.,TRIM(message))
           END IF
         END DO
