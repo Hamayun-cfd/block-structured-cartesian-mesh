@@ -2,7 +2,7 @@
 """Plot the unified Tecplot mesh and annotate every cell with its global ID.
 
 The input is the BLOCK-packed FEQUADRILATERAL file produced by WriteTecplot
-with metadata enabled (results/mesh.plt).
+with metadata enabled (defaults to the compact documentation mesh).
 """
 from __future__ import annotations
 
@@ -56,19 +56,19 @@ def read_tecplot_mesh(filename: Path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input", nargs="?", type=Path, default=Path("results/mesh.plt"))
-    parser.add_argument("output", nargs="?", type=Path, default=Path("results/global_cell_ids.png"))
-    parser.add_argument("--font-size", type=float, default=3.2,
-                        help="Cell-ID label size in points (default: 3.2).")
+    parser.add_argument("input", nargs="?", type=Path, default=Path("results/visualization_mesh.plt"))
+    parser.add_argument("output", nargs="?", type=Path, default=Path("results/compact_mesh_global_cell_ids.png"))
+    parser.add_argument("--font-size", type=float, default=9.0,
+                        help="Cell-ID label size in points (default: 9.0).")
     args = parser.parse_args()
 
     polygons, centers, global_ids = read_tecplot_mesh(args.input)
     args.output.parent.mkdir(parents=True, exist_ok=True)
 
-    fig, ax = plt.subplots(figsize=(20, 8), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(14, 7), constrained_layout=True)
     mesh = PolyCollection(
         polygons, facecolors="white", edgecolors="black",
-        linewidths=0.35, antialiased=True
+        linewidths=0.8, antialiased=True
     )
     ax.add_collection(mesh)
 
