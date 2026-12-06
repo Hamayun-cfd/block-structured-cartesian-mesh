@@ -325,14 +325,19 @@ CONTAINS
   END SUBROUTINE WriteLegacyVTK
 
 
-  SUBROUTINE WriteTecplot(blocks,filename)
+  SUBROUTINE WriteTecplot(blocks,filename,include_metadata)
     TYPE(BlockType), INTENT(IN) :: blocks(:)
     CHARACTER(LEN=*), INTENT(IN) :: filename
+    LOGICAL, INTENT(IN), OPTIONAL :: include_metadata
+    LOGICAL :: write_metadata
     INTEGER, ALLOCATABLE :: node_offset(:),raw_id(:),global_node_id(:)
     REAL(dp), ALLOCATABLE :: xraw(:),yraw(:),xnode(:),ynode(:)
     INTEGER :: b,i,j,k,unit,ios,nraw,nnode,nelement,offset
     INTEGER :: n1,n2,n3,n4,cell_count
     REAL(dp) :: scale,tol
+
+    write_metadata=.TRUE.
+    IF (PRESENT(include_metadata)) write_metadata=include_metadata
 
     ! Count all block-grid vertices and active cells.
     nraw=0
@@ -386,12 +391,20 @@ CONTAINS
     OPEN(NEWUNIT=unit,FILE=filename,STATUS="REPLACE",ACTION="WRITE",IOSTAT=ios)
     IF (ios/=0) ERROR STOP "Unable to open Tecplot output file."
 
-    WRITE(unit,'(A)') 'TITLE = "Unified unstructured Cartesian mesh"'
-    WRITE(unit,'(A)') 'VARIABLES = "X" "Y" "Block_ID" "Refinement_Level" "Global_Cell_ID"'
-    WRITE(unit,'(A,I0,A,I0,A)') 'ZONE T="Unified_Mesh", N=',nnode, &
-      ', E=',nelement, &
-      ', DATAPACKING=BLOCK, ZONETYPE=FEQUADRILATERAL, '// &
-      'VARLOCATION=([3-5]=CELLCENTERED)'
+    IF (write_metadata) THEN
+      WRITE(unit,'(A)') 'TITLE = "Unified unstructured Cartesian mesh with metadata"'
+      WRITE(unit,'(A)') 'VARIABLES = "X" "Y" "Block_ID" "Refinement_Level" "Global_Cell_ID"'
+      WRITE(unit,'(A,I0,A,I0,A)') 'ZONE T="Unified_Mesh", N=',nnode, &
+        ', E=',nelement, &
+        ', DATAPACKING=BLOCK, ZONETYPE=FEQUADRILATERAL, '// &
+        'VARLOCATION=([3-5]=CELLCENTERED)'
+    ELSE
+      WRITE(unit,'(A)') 'TITLE = "Unified unstructured Cartesian mesh geometry"'
+      WRITE(unit,'(A)') 'VARIABLES = "X" "Y"'
+      WRITE(unit,'(A,I0,A,I0,A)') 'ZONE T="Unified_Mesh", N=',nnode, &
+        ', E=',nelement, &
+        ', DATAPACKING=BLOCK, ZONETYPE=FEQUADRILATERAL'
+    END IF
 
     ! Nodal X and Y coordinates.
     DO k=1,nnode
@@ -401,6 +414,7 @@ CONTAINS
       WRITE(unit,'(ES24.16)') ynode(k)
     END DO
 
+    IF (write_metadata) THEN
     ! Cell-centred block identifiers.
     DO b=1,SIZE(blocks)
       DO j=1,blocks(b)%ny
@@ -428,6 +442,8 @@ CONTAINS
       END DO
     END DO
 
+    END IF
+
     ! One global connectivity table; Tecplot node numbering is 1-based.
     cell_count=0
     DO b=1,SIZE(blocks)
@@ -447,8 +463,13 @@ CONTAINS
     END DO
 
     CLOSE(unit)
-    WRITE(*,'(A,I0,A,I0)') "Unified Tecplot mesh: ",nnode, &
-      " nodes and ",cell_count
+    IF (write_metadata) THEN
+      WRITE(*,'(A,I0,A,I0)') "Unified Tecplot mesh with metadata: ",nnode, &
+        " nodes and ",cell_count
+    ELSE
+      WRITE(*,'(A,I0,A,I0)') "Unified Tecplot geometry mesh: ",nnode, &
+        " nodes and ",cell_count
+    END IF
   END SUBROUTINE WriteTecplot
 
   RECURSIVE SUBROUTINE SortNodeRecords(x,y,raw_id,left,right)
