@@ -14,7 +14,7 @@ MODULE mesh_types
     REAL(dp) :: dx=0.0_dp, dy=0.0_dp
     REAL(dp), ALLOCATABLE :: xc(:,:), yc(:,:)
     INTEGER, ALLOCATABLE :: global_id(:,:)
-    LOGICAL, ALLOCATABLE :: active(:,:), balance_added(:,:)
+    LOGICAL, ALLOCATABLE :: active(:,:)
   END TYPE BlockType
 
   TYPE, PUBLIC :: InterfaceType
@@ -43,11 +43,9 @@ CONTAINS
 
     IF (ALLOCATED(block%xc)) DEALLOCATE(block%xc,block%yc)
     IF (ALLOCATED(block%global_id)) DEALLOCATE(block%global_id,block%active)
-    IF (ALLOCATED(block%balance_added)) DEALLOCATE(block%balance_added)
 
     ALLOCATE(block%xc(block%nx,block%ny),block%yc(block%nx,block%ny))
     ALLOCATE(block%global_id(block%nx,block%ny),block%active(block%nx,block%ny))
-    ALLOCATE(block%balance_added(block%nx,block%ny))
 
     DO j=1,block%ny
       DO i=1,block%nx
@@ -57,7 +55,6 @@ CONTAINS
     END DO
     block%global_id=0
     block%active=.TRUE.
-    block%balance_added=.FALSE.
   END SUBROUTINE GenerateBlock
 
   SUBROUTINE AssignGlobalIDs(blocks,n_global)
@@ -477,11 +474,11 @@ CONTAINS
 
     IF (write_metadata) THEN
       WRITE(unit,'(A)') 'TITLE = "Unified unstructured Cartesian mesh with metadata"'
-      WRITE(unit,'(A)') 'VARIABLES = "X" "Y" "Block_ID" "Refinement_Level" "Global_Cell_ID" "Balance_Added"'
+      WRITE(unit,'(A)') 'VARIABLES = "X" "Y" "Block_ID" "Refinement_Level" "Global_Cell_ID"'
       WRITE(unit,'(A,I0,A,I0,A)') 'ZONE T="Unified_Mesh", N=',nnode, &
         ', E=',nelement, &
         ', DATAPACKING=BLOCK, ZONETYPE=FEQUADRILATERAL, '// &
-        'VARLOCATION=([3-6]=CELLCENTERED)'
+        'VARLOCATION=([3-5]=CELLCENTERED)'
     ELSE
       WRITE(unit,'(A)') 'TITLE = "Unified unstructured Cartesian mesh geometry"'
       WRITE(unit,'(A)') 'VARIABLES = "X" "Y"'
@@ -526,14 +523,6 @@ CONTAINS
       END DO
     END DO
 
-    ! Cell-centred flag for cells introduced by automatic 2:1 balancing.
-    DO b=1,SIZE(blocks)
-      DO j=1,blocks(b)%ny
-        DO i=1,blocks(b)%nx
-          IF (blocks(b)%active(i,j)) WRITE(unit,'(I0)') MERGE(1,0,blocks(b)%balance_added(i,j))
-        END DO
-      END DO
-    END DO
 
     END IF
 
