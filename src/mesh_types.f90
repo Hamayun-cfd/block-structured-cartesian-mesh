@@ -328,71 +328,173 @@ CONTAINS
   SUBROUTINE WriteTecplot(blocks,filename)
     TYPE(BlockType), INTENT(IN) :: blocks(:)
     CHARACTER(LEN=*), INTENT(IN) :: filename
-    INTEGER :: b,i,j,unit,ios,npoints,nelements
-    INTEGER :: n1,n2,n3,n4
+    INTEGER, ALLOCATABLE :: node_offset(:),raw_id(:),global_node_id(:)
+    REAL(dp), ALLOCATABLE :: xraw(:),yraw(:),xnode(:),ynode(:)
+    INTEGER :: b,i,j,k,unit,ios,nraw,nnode,nelement,offset
+    INTEGER :: n1,n2,n3,n4,cell_count
+    REAL(dp) :: scale,tol
+
+    ! Count all block-grid vertices and active cells.
+    nraw=0
+    nelement=0
+    DO b=1,SIZE(blocks)
+      nraw=nraw+(blocks(b)%nx+1)*(blocks(b)%ny+1)
+      nelement=nelement+COUNT(blocks(b)%active)
+    END DO
+
+    ALLOCATE(node_offset(SIZE(blocks)))
+    ALLOCATE(xraw(nraw),yraw(nraw),raw_id(nraw))
+    ALLOCATE(global_node_id(nraw),xnode(nraw),ynode(nraw))
+
+    ! Store every block vertex in one temporary list. raw_id retains the
+    ! correspondence with its original block-local node position.
+    offset=0
+    scale=1.0_dp
+    DO b=1,SIZE(blocks)
+      node_offset(b)=offset
+      scale=MAX(scale,ABS(blocks(b)%xmin),ABS(blocks(b)%xmax), &
+                      ABS(blocks(b)%ymin),ABS(blocks(b)%ymax))
+      DO j=0,blocks(b)%ny
+        DO i=0,blocks(b)%nx
+          k=offset+j*(blocks(b)%nx+1)+i+1
+          xraw(k)=blocks(b)%xmin+REAL(i,dp)*blocks(b)%dx
+          yraw(k)=blocks(b)%ymin+REAL(j,dp)*blocks(b)%dy
+          raw_id(k)=k
+        END DO
+      END DO
+      offset=offset+(blocks(b)%nx+1)*(blocks(b)%ny+1)
+    END DO
+
+    ! Sort vertices geometrically, then merge coincident block-boundary nodes.
+    CALL SortNodeRecords(xraw,yraw,raw_id,1,nraw)
+    tol=1.0E-10_dp*scale
+    nnode=0
+    DO k=1,nraw
+      IF (nnode==0) THEN
+        nnode=1
+        xnode(nnode)=xraw(k)
+        ynode(nnode)=yraw(k)
+      ELSE IF (ABS(xraw(k)-xnode(nnode))>tol .OR. &
+               ABS(yraw(k)-ynode(nnode))>tol) THEN
+        nnode=nnode+1
+        xnode(nnode)=xraw(k)
+        ynode(nnode)=yraw(k)
+      END IF
+      global_node_id(raw_id(k))=nnode
+    END DO
 
     OPEN(NEWUNIT=unit,FILE=filename,STATUS="REPLACE",ACTION="WRITE",IOSTAT=ios)
     IF (ios/=0) ERROR STOP "Unable to open Tecplot output file."
 
-    WRITE(unit,'(A)') 'TITLE = "Block-structured Cartesian mesh"'
+    WRITE(unit,'(A)') 'TITLE = "Unified unstructured Cartesian mesh"'
     WRITE(unit,'(A)') 'VARIABLES = "X" "Y" "Block_ID" "Refinement_Level" "Global_Cell_ID"'
+    WRITE(unit,'(A,I0,A,I0,A)') 'ZONE T="Unified_Mesh", N=',nnode, &
+      ', E=',nelement, &
+      ', DATAPACKING=BLOCK, ZONETYPE=FEQUADRILATERAL, '// &
+      'VARLOCATION=([3-5]=CELLCENTERED)'
 
+    ! Nodal X and Y coordinates.
+    DO k=1,nnode
+      WRITE(unit,'(ES24.16)') xnode(k)
+    END DO
+    DO k=1,nnode
+      WRITE(unit,'(ES24.16)') ynode(k)
+    END DO
+
+    ! Cell-centred block identifiers.
     DO b=1,SIZE(blocks)
-      npoints=(blocks(b)%nx+1)*(blocks(b)%ny+1)
-      nelements=blocks(b)%nx*blocks(b)%ny
-
-      WRITE(unit,'(A,I0,A,I0,A,I0,A)') 'ZONE T="Block ',blocks(b)%id, &
-        '", N=',npoints,', E=',nelements, &
-        ', DATAPACKING=BLOCK, ZONETYPE=FEQUADRILATERAL, VARLOCATION=([3-5]=CELLCENTERED)'
-
-      ! Nodal X coordinates.
-      DO j=0,blocks(b)%ny
-        DO i=0,blocks(b)%nx
-          WRITE(unit,'(ES24.16)') blocks(b)%xmin+REAL(i,dp)*blocks(b)%dx
-        END DO
-      END DO
-
-      ! Nodal Y coordinates.
-      DO j=0,blocks(b)%ny
-        DO i=0,blocks(b)%nx
-          WRITE(unit,'(ES24.16)') blocks(b)%ymin+REAL(j,dp)*blocks(b)%dy
-        END DO
-      END DO
-
-      ! Cell-centred block identifiers.
       DO j=1,blocks(b)%ny
         DO i=1,blocks(b)%nx
-          WRITE(unit,'(I0)') blocks(b)%id
+          IF (blocks(b)%active(i,j)) WRITE(unit,'(I0)') blocks(b)%id
         END DO
       END DO
+    END DO
 
-      ! Cell-centred refinement levels.
+    ! Cell-centred refinement levels.
+    DO b=1,SIZE(blocks)
       DO j=1,blocks(b)%ny
         DO i=1,blocks(b)%nx
-          WRITE(unit,'(I0)') blocks(b)%level
+          IF (blocks(b)%active(i,j)) WRITE(unit,'(I0)') blocks(b)%level
         END DO
       END DO
+    END DO
 
-      ! Cell-centred global cell identifiers.
+    ! Cell-centred global cell identifiers.
+    DO b=1,SIZE(blocks)
       DO j=1,blocks(b)%ny
         DO i=1,blocks(b)%nx
-          WRITE(unit,'(I0)') blocks(b)%global_id(i,j)
+          IF (blocks(b)%active(i,j)) WRITE(unit,'(I0)') blocks(b)%global_id(i,j)
         END DO
       END DO
+    END DO
 
-      ! Tecplot FEQUADRILATERAL connectivity uses 1-based node indices.
+    ! One global connectivity table; Tecplot node numbering is 1-based.
+    cell_count=0
+    DO b=1,SIZE(blocks)
+      offset=node_offset(b)
       DO j=1,blocks(b)%ny
         DO i=1,blocks(b)%nx
-          n1=(j-1)*(blocks(b)%nx+1)+i
+          IF (.NOT.blocks(b)%active(i,j)) CYCLE
+          n1=offset+(j-1)*(blocks(b)%nx+1)+i
           n2=n1+1
-          n4=j*(blocks(b)%nx+1)+i
+          n4=offset+j*(blocks(b)%nx+1)+i
           n3=n4+1
-          WRITE(unit,'(4(I0,1X))') n1,n2,n3,n4
+          WRITE(unit,'(4(I0,1X))') global_node_id(n1),global_node_id(n2), &
+                                   global_node_id(n3),global_node_id(n4)
+          cell_count=cell_count+1
         END DO
       END DO
     END DO
 
     CLOSE(unit)
+    WRITE(*,'(A,I0,A,I0)') "Unified Tecplot mesh: ",nnode, &
+      " nodes and ",cell_count
   END SUBROUTINE WriteTecplot
+
+  RECURSIVE SUBROUTINE SortNodeRecords(x,y,raw_id,left,right)
+    REAL(dp), INTENT(INOUT) :: x(:),y(:)
+    INTEGER, INTENT(INOUT) :: raw_id(:)
+    INTEGER, INTENT(IN) :: left,right
+    INTEGER :: i,j,tmp_id
+    REAL(dp) :: pivot_x,pivot_y,tmp
+
+    IF (left>=right) RETURN
+    i=left
+    j=right
+    pivot_x=x((left+right)/2)
+    pivot_y=y((left+right)/2)
+
+    DO
+      DO WHILE (NodeLess(x(i),y(i),pivot_x,pivot_y))
+        i=i+1
+      END DO
+      DO WHILE (NodeLess(pivot_x,pivot_y,x(j),y(j)))
+        j=j-1
+      END DO
+      IF (i>j) EXIT
+
+      tmp=x(i); x(i)=x(j); x(j)=tmp
+      tmp=y(i); y(i)=y(j); y(j)=tmp
+      tmp_id=raw_id(i); raw_id(i)=raw_id(j); raw_id(j)=tmp_id
+      i=i+1
+      j=j-1
+      IF (i>j) EXIT
+    END DO
+
+    IF (left<j) CALL SortNodeRecords(x,y,raw_id,left,j)
+    IF (i<right) CALL SortNodeRecords(x,y,raw_id,i,right)
+  END SUBROUTINE SortNodeRecords
+
+  PURE LOGICAL FUNCTION NodeLess(ax,ay,bx,by)
+    REAL(dp), INTENT(IN) :: ax,ay,bx,by
+
+    IF (ax<bx) THEN
+      NodeLess=.TRUE.
+    ELSE IF (ax>bx) THEN
+      NodeLess=.FALSE.
+    ELSE
+      NodeLess=ay<by
+    END IF
+  END FUNCTION NodeLess
 
 END MODULE mesh_types
