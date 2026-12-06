@@ -74,6 +74,10 @@ make plot
 
 This creates `results/global_cell_ids.png`. The plot is generated from `results/mesh.plt`, so the displayed labels use the exact global IDs assigned by the Fortran mesh generator; the Python script does not recalculate the numbering.
 
+### Global cell ID visualization
+
+![Global cell IDs on the block-structured Cartesian mesh](results/global_cell_ids.png)
+
 The executable reports block and interface counts and writes `results/mesh.vtk`, `results/mesh.plt`, and `results/mesh_geometry.plt`. Both Tecplot files contain exactly one `FEQUADRILATERAL` zone for the complete domain, with shared block-interface nodes merged. The metadata file contains cell-centred block ID, refinement level, and global cell ID. The geometry-only file contains just the nodal X/Y coordinates and element connectivity.
 
 To remove generated files:
