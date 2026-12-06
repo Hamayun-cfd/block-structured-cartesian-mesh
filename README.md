@@ -30,8 +30,8 @@ The new `mesh_decomposition` module generates a non-overlapping block tiling fro
 The decomposition algorithm:
 
 1. Inserts the domain boundaries and all refinement-region boundaries into coordinate cut lists.
-2. Partitions the domain into rectangular tiles. When regions are nested, the innermost (smallest) region determines the tile level, even when that level is lower than the enclosing region's level.
-3. Applies an optional 2:1 balance closure to face-adjacent tiles. If two tiles differ by more than one level, the coarser tile is promoted to one level below its finer neighbour. The process repeats until every face transition satisfies the 2:1 condition.
+2. Partitions the domain into rectangular atomic tiles, including base-cell boundaries. When regions are nested, the innermost (smallest) region determines the tile level, even when that level is lower than the enclosing region's level.
+3. Applies an optional cell-based 2:1 balance closure. If face-adjacent portions differ by more than one level, only the coarse base cell containing the violating portion is promoted to one level below its finer neighbour. The process repeats until every face transition satisfies the 2:1 condition. Adjacent equal-level cells are subsequently merged into rectangular blocks.
 4. Merges adjacent tiles with the same level into rectangular blocks.
 5. Computes each block's cell counts from the base-grid spacing and the integer refinement ratio.
 6. Generates the block cell-centre arrays using the existing `GenerateBlock` routine.
@@ -70,7 +70,7 @@ END IF
 
 Regions may be nested in either refinement direction. The innermost region takes precedence: a level-1 patch embedded inside a level-2 patch produces a coarser island within the finer region, while a level-2 patch embedded inside a level-1 patch produces conventional nested refinement. Regions at the same level must not overlap, and regions at different levels may overlap only when one fully contains the other. Each level-L region (L > 1) must be geometrically nested with at least one level-(L-1) region, either inside it or containing it. Region bounds must align with the cell grid of the immediately coarser level. The refinement hierarchy is inferred from geometric containment; parent–child pointers are not required.
 
-Automatic balancing is enabled by default through `MeshConfig%auto_balance = .TRUE.`. Set it to `.FALSE.` to disable the balance closure and retain the unbalanced region layout for diagnostics. When balancing is enabled, the generator reports the number of atomic tiles promoted to create the required buffer refinement.
+Automatic balancing is enabled by default through `MeshConfig%auto_balance = .TRUE.`. Set it to `.FALSE.` to disable the balance closure and retain the unbalanced region layout for diagnostics. When balancing is enabled, the generator reports the promoted coarse-cell-equivalent count. The balancing operation is localized to individual base cells rather than promoting entire large rectangular tiles.
 
 The generator returns only the active, non-overlapping leaf-cell tiling. Covered coarse cells are therefore not generated as active blocks. Global cell IDs can be assigned with the existing `AssignGlobalIDs` routine, followed by the existing connectivity and neighbour builders.
 
@@ -94,7 +94,7 @@ The test uses:
 - Base grid: `12 x 8`, with unit base-cell spacing and refinement ratio 2.
 - Enclosing level-2 region: `[2,6] x [2,6]`.
 - Embedded level-1 region: `[3,5] x [3,5]`.
-- Automatic face-based 2:1 balancing enabled.
+- Automatic face-based 2:1 balancing enabled, with a one-base-cell-thick buffer around the level-2 patch.
 
 Build and run the standalone example:
 
@@ -138,7 +138,7 @@ ABS(level(block_a) - level(block_b)) <= 1
 
 It checks the actual interface topology rather than relying only on the input refinement-region nesting. It also verifies that each interface references two distinct, valid blocks, connects opposite Cartesian faces, and contains at least one cell-face connection. A level-0 block directly adjacent to a level-2 block is therefore rejected even if the overall block geometry is otherwise valid.
 
-The generator now performs an automatic face-based 2:1 balance closure by promoting coarse atomic tiles and regenerating the block tiling. The separate validator remains available to check the resulting block interfaces and to diagnose unbalanced meshes when `auto_balance` is disabled. The closure operates on the current rectangular tile partition; it does not yet optimize block sizes or minimize the total number of promoted cells, and it does not impose a diagonal/corner-neighbour balance condition.
+The generator now performs an automatic face-based 2:1 balance closure by promoting coarse atomic tiles and regenerating the block tiling. The separate validator remains available to check the resulting block interfaces and to diagnose unbalanced meshes when `auto_balance` is disabled. The closure currently performs one-cell promotion using the base-grid cell as the balancing unit. It enforces face-neighbour balance; diagonal/corner-neighbour balance is not imposed.
 
 The automated tests verify the original one-patch case, conventional level-1/level-2 nesting, a level-1 coarser patch embedded inside a level-2 finer patch, valid 2:1 transitions and cell-neighbour maps, rejection of a deliberately unbalanced level-0/level-2 interface, automatic buffer refinement, and invalid disjoint region nesting.
 
