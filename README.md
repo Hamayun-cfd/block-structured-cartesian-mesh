@@ -25,7 +25,7 @@ The original five-block example is retained as a regression case. A separate aut
 
 ## Automatic block decomposition
 
-The new `mesh_decomposition` module generates a non-overlapping block tiling from a domain definition and a list of rectangular refinement regions. The block representation remains independent of the refinement-region input; no explicit parent–child pointers are stored in `BlockType`.
+The `mesh_decomposition` module generates a non-overlapping block tiling from a domain definition and a list of rectangular refinement regions. Overlapping region definitions are resolved into a single cell-level map before blocks are formed. The block representation remains independent of the refinement-region input; no explicit parent–child pointers are stored in `BlockType`.
 
 The decomposition algorithm:
 
@@ -68,7 +68,7 @@ IF (.NOT. ok) THEN
 END IF
 ```
 
-Regions may be nested in either refinement direction. The innermost region takes precedence: a level-1 patch embedded inside a level-2 patch produces a coarser island within the finer region, while a level-2 patch embedded inside a level-1 patch produces conventional nested refinement. Regions at the same level must not overlap, and regions at different levels may overlap only when one fully contains the other. Each level-L region (L > 1) must be geometrically nested with at least one level-(L-1) region, either inside it or containing it. Region bounds must align with the cell grid of the immediately coarser level. The refinement hierarchy is inferred from geometric containment; parent–child pointers are not required.
+Regions may overlap at the same or different refinement levels. Same-level overlaps are treated as a union, with each active cell generated once. For partially overlapping regions that are not geometrically nested, the highest requested refinement level takes precedence in the intersection. For a fully nested set of regions, the innermost region retains precedence; this preserves embedded coarser patches, such as a level-1 island inside a level-2 region. Each level-L region (L > 1) must have a positive-area intersection with at least one level-(L-1) region. Region bounds must align with the cell grid of the immediately coarser level. The refinement hierarchy is inferred geometrically; parent–child pointers are not required.
 
 Automatic balancing is enabled by default through `MeshConfig%auto_balance = .TRUE.`. Set it to `.FALSE.` to disable the balance closure and retain the unbalanced region layout for diagnostics. When balancing is enabled, the generator reports the promoted coarse-cell-equivalent count. The balancing operation is localized to individual cells at the coarse-side refinement level rather than promoting entire large rectangular tiles. The tile partition is split locally at the selected cell boundaries, avoiding a globally finest-level partition.
 
@@ -80,7 +80,7 @@ The generator returns only the active, non-overlapping leaf-cell tiling. Covered
 - Integer refinement ratio of at least 2.
 - Multiple disjoint regions at the same level.
 - Nested regions at consecutive refinement levels, including a lower-level patch embedded inside a higher-level patch.
-- Innermost-region precedence for overlapping nested patches.
+- Deterministic overlap precedence: innermost region for fully nested patches and highest level for partial overlaps.
 - Region boundaries aligned with the immediate coarser-level grid.
 - Full-domain coverage by non-overlapping generated blocks.
 
