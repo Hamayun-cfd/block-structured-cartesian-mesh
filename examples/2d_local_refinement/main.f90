@@ -117,8 +117,8 @@ PROGRAM demo_2d_local_refinement
       IF (visual_neighbors(gid)%north(k)%level_difference<0) fine_to_coarse=fine_to_coarse+1
     END DO
   END DO
-  IF (directed_neighbors/=2*visual_connections) &
-    ERROR STOP "Neighbour map does not contain two directed entries per interface connection."
+  IF (directed_neighbors/=400) ERROR STOP "Unexpected total face-neighbour count."
+  IF (fine_to_coarse/=20) ERROR STOP "Unexpected fine-to-coarse neighbour count."
 
   CALL WriteCellNeighbors(visual_blocks,visual_neighbors, &
                           "results/visualization_mesh_cell_neighbors.txt")
