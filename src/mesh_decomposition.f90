@@ -209,8 +209,9 @@ CONTAINS
     REAL(dp), INTENT(IN) :: xmin,ymin,dx0,dy0
     INTEGER, INTENT(IN) :: ratio
     INTEGER, INTENT(OUT) :: n_promoted
-    INTEGER :: i,j,nx,ny,coarse_i,coarse_j,coarse_level,fine_level
+    INTEGER :: i,j,nx,ny,coarse_i,coarse_j,coarse_level,fine_level,old_i,old_j
     INTEGER, ALLOCATABLE :: initial_levels(:,:)
+    REAL(dp), ALLOCATABLE :: initial_xcuts(:),initial_ycuts(:)
     LOGICAL :: changed,promoted
     REAL(dp) :: cell_area,promoted_area
 
@@ -218,6 +219,8 @@ CONTAINS
     ny=SIZE(levels,2)
     ALLOCATE(initial_levels(nx,ny))
     initial_levels=levels
+    ALLOCATE(initial_xcuts, SOURCE=xcuts)
+    ALLOCATE(initial_ycuts, SOURCE=ycuts)
     n_promoted=0
     changed=.TRUE.
 
@@ -282,8 +285,11 @@ CONTAINS
     promoted_area=0.0_dp
     DO j=1,SIZE(levels,2)
       DO i=1,SIZE(levels,1)
-        IF (levels(i,j)<=InitialLevelAt(initial_levels,xcuts,ycuts, &
-            xmin,ymin,dx0,dy0,ratio,xcuts(i),ycuts(j))) CYCLE
+        xmid=0.5_dp*(xcuts(i)+xcuts(i+1))
+        ymid=0.5_dp*(ycuts(j)+ycuts(j+1))
+        old_i=FindContainingInterval(initial_xcuts,xmid)
+        old_j=FindContainingInterval(initial_ycuts,ymid)
+        IF (levels(i,j)<=initial_levels(old_i,old_j)) CYCLE
         cell_area=(xcuts(i+1)-xcuts(i))*(ycuts(j+1)-ycuts(j))
         promoted_area=promoted_area+cell_area/(dx0*dy0)
       END DO
@@ -395,21 +401,6 @@ CONTAINS
       END IF
     END DO
   END FUNCTION FindContainingInterval
-
-
-  PURE INTEGER FUNCTION InitialLevelAt(initial_levels,xcuts,ycuts,xmin,ymin,dx0,dy0, &
-                                        ratio,xleft,yleft) RESULT(level)
-    INTEGER, INTENT(IN) :: initial_levels(:,:)
-    REAL(dp), INTENT(IN) :: xcuts(:),ycuts(:),xmin,ymin,dx0,dy0,xleft,yleft
-    INTEGER, INTENT(IN) :: ratio
-    INTEGER :: i,j
-    REAL(dp) :: xmid,ymid
-    xmid=xleft+0.5_dp*dx0/REAL(ratio,dp)**0
-    ymid=yleft+0.5_dp*dy0/REAL(ratio,dp)**0
-    i=FindContainingInterval(xcuts,xmid)
-    j=FindContainingInterval(ycuts,ymid)
-    level=initial_levels(i,j)
-  END FUNCTION InitialLevelAt
 
 
   SUBROUTINE ValidateRefinementTransitions(blocks,interfaces,ok,message)
