@@ -14,7 +14,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.collections import PolyCollection
+from matplotlib.collections import LineCollection, PolyCollection
 from matplotlib.patches import Rectangle
 import numpy as np
 
@@ -156,11 +156,43 @@ def plot_mesh(nodes, polygons, centers, block_ids, levels, output: Path, show_bl
         array=levels.astype(float),
         cmap=cmap,
         norm=norm,
-        edgecolors="0.25",
-        linewidths=0.28,
+        edgecolors="none",
+        linewidths=0.0,
         antialiased=True,
+        zorder=1,
     )
     ax.add_collection(collection)
+
+    # Draw refined-level grid lines first, then level-0 lines in red.
+    # Drawing level 0 last keeps its grid visible at coarse/fine interfaces.
+    refined_segments = [
+        np.stack((polygon, np.roll(polygon, -1, axis=0)), axis=1)
+        for polygon, level in zip(polygons, levels)
+        if level != 0
+    ]
+    level_zero_segments = [
+        np.stack((polygon, np.roll(polygon, -1, axis=0)), axis=1)
+        for polygon, level in zip(polygons, levels)
+        if level == 0
+    ]
+    if refined_segments:
+        ax.add_collection(
+            LineCollection(
+                np.concatenate(refined_segments, axis=0),
+                colors="0.25",
+                linewidths=0.28,
+                zorder=2,
+            )
+        )
+    if level_zero_segments:
+        ax.add_collection(
+            LineCollection(
+                np.concatenate(level_zero_segments, axis=0),
+                colors="red",
+                linewidths=0.65,
+                zorder=3,
+            )
+        )
 
     # Each generated block is rectangular; draw its perimeter independently
     # so coarse/fine block boundaries remain visible over cell edges.
