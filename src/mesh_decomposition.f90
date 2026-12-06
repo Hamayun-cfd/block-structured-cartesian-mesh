@@ -193,10 +193,13 @@ CONTAINS
     INTEGER, INTENT(INOUT) :: levels(:,:)
     INTEGER, INTENT(OUT) :: n_promoted
     INTEGER :: i,j,nx,ny,new_level
+    INTEGER, ALLOCATABLE :: initial_levels(:,:)
     LOGICAL :: changed
 
     nx=SIZE(levels,1)
     ny=SIZE(levels,2)
+    ALLOCATE(initial_levels(nx,ny))
+    initial_levels=levels
     n_promoted=0
     changed=.TRUE.
 
@@ -216,7 +219,6 @@ CONTAINS
             new_level=levels(i,j)-1
             levels(i+1,j)=new_level
           END IF
-          n_promoted=n_promoted+1
           changed=.TRUE.
         END DO
       END DO
@@ -236,6 +238,7 @@ CONTAINS
         END DO
       END DO
     END DO
+    n_promoted=COUNT(levels>initial_levels)
   END SUBROUTINE BalanceTileLevels
 
 
