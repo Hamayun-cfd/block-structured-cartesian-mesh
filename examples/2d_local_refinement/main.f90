@@ -4,7 +4,7 @@ PROGRAM demo_2d_local_refinement
 
   TYPE(BlockType), ALLOCATABLE :: blocks(:)
   TYPE(InterfaceType), ALLOCATABLE :: interfaces(:)
-  INTEGER :: n_global,n_interfaces,b,q
+  INTEGER :: n_global,n_interfaces,b,q,total_connections
   LOGICAL :: valid
   CHARACTER(LEN=200) :: message
 
@@ -32,11 +32,20 @@ PROGRAM demo_2d_local_refinement
   CALL AssignGlobalIDs(blocks,n_global)
   CALL BuildBlockConnectivity(blocks,interfaces,n_interfaces)
 
+  total_connections=0
+  DO q=1,n_interfaces
+    total_connections=total_connections+interfaces(q)%n_connections
+  END DO
+  IF (n_global/=1728 .OR. n_interfaces/=8 .OR. total_connections/=176) THEN
+    ERROR STOP "Unexpected cell or interface count in the refinement example."
+  END IF
+
   WRITE(*,'(A)') "2D block-structured Cartesian mesh"
   WRITE(*,'(A)') TRIM(message)
   WRITE(*,'(A,I0)') "Number of blocks: ",SIZE(blocks)
   WRITE(*,'(A,I0)') "Number of active cells: ",n_global
   WRITE(*,'(A,I0)') "Number of block interfaces: ",n_interfaces
+  WRITE(*,'(A,I0)') "Number of face connections: ",total_connections
   DO q=1,n_interfaces
     WRITE(*,'(A,I0,A,I0,A,I0)') "Interface ",q,": blocks ", &
       interfaces(q)%block_a," and ",interfaces(q)%block_b
