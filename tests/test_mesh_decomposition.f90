@@ -6,6 +6,7 @@ PROGRAM test_mesh_decomposition
 
   CALL TestExistingFiveBlockCase()
   CALL TestNestedRefinement()
+  CALL TestMultipleLevelOneRegions()
   CALL TestInvalidNesting()
   WRITE(*,'(A)') "All automatic mesh-decomposition tests passed."
 
@@ -90,6 +91,36 @@ CONTAINS
       ", active cells=",n_global,", interfaces=",n_interfaces
   END SUBROUTINE TestNestedRefinement
 
+
+
+  SUBROUTINE TestMultipleLevelOneRegions()
+    TYPE(MeshConfig) :: cfg
+    TYPE(RefinementRegionType) :: regions(2)
+    TYPE(BlockType), ALLOCATABLE :: blocks(:)
+    INTEGER :: n_global
+    LOGICAL :: ok
+    CHARACTER(LEN=256) :: message
+
+    cfg%xmin=0.0_dp; cfg%xmax=10.0_dp
+    cfg%ymin=0.0_dp; cfg%ymax=6.0_dp
+    cfg%base_nx=10; cfg%base_ny=6
+    cfg%refinement_ratio=2
+    regions(1)%level=1
+    regions(1)%xmin=2.0_dp; regions(1)%xmax=4.0_dp
+    regions(1)%ymin=2.0_dp; regions(1)%ymax=4.0_dp
+    regions(2)%level=1
+    regions(2)%xmin=6.0_dp; regions(2)%xmax=8.0_dp
+    regions(2)%ymin=2.0_dp; regions(2)%ymax=4.0_dp
+
+    CALL GenerateBlocksFromRegions(cfg,regions,blocks,ok,message)
+    CALL Require(ok,"Two disjoint level-1 regions: "//TRIM(message))
+    CALL ValidateMesh(blocks,cfg%xmin,cfg%xmax,cfg%ymin,cfg%ymax,ok,message)
+    CALL Require(ok,"Two-region mesh geometric validation: "//TRIM(message))
+    CALL AssignGlobalIDs(blocks,n_global)
+    CALL Require(n_global==84,"Two disjoint level-1 patches should contain 84 active cells.")
+    WRITE(*,'(A,I0,A,I0)') "PASS: multiple disjoint level-1 regions: blocks=", &
+      SIZE(blocks),", active cells=",n_global
+  END SUBROUTINE TestMultipleLevelOneRegions
 
   SUBROUTINE TestInvalidNesting()
     TYPE(MeshConfig) :: cfg
