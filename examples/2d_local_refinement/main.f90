@@ -1,11 +1,14 @@
 PROGRAM demo_2d_local_refinement
   USE mesh_types
+  USE cell_neighbors
   IMPLICIT NONE
 
   TYPE(BlockType), ALLOCATABLE :: blocks(:),visual_blocks(:)
   TYPE(InterfaceType), ALLOCATABLE :: interfaces(:),visual_interfaces(:)
+  TYPE(CellNeighborType), ALLOCATABLE :: visual_neighbors(:)
   INTEGER :: n_global,n_interfaces,b,q,total_connections
   INTEGER :: visual_n_global,visual_n_interfaces,visual_connections
+  INTEGER :: directed_neighbors,fine_to_coarse,bid,dir,k,gid
   LOGICAL :: valid
   CHARACTER(LEN=200) :: message
 
@@ -87,6 +90,41 @@ PROGRAM demo_2d_local_refinement
   CALL WriteTecplot(visual_blocks,"results/visualization_mesh.plt")
   CALL WriteConnectivity(visual_blocks,visual_interfaces, &
                          "results/visualization_mesh_connectivity.txt")
+
+  CALL BuildCellNeighbors(visual_blocks,visual_interfaces,visual_n_global,visual_neighbors)
+  CALL ValidateCellNeighbors(visual_blocks,visual_neighbors,valid,message)
+  IF (.NOT.valid) THEN
+    WRITE(*,'(A)') TRIM(message)
+    ERROR STOP "Invalid cell-neighbour map."
+  END IF
+
+  directed_neighbors=0
+  fine_to_coarse=0
+  DO gid=1,visual_n_global
+    directed_neighbors=directed_neighbors+SIZE(visual_neighbors(gid)%west) &
+      +SIZE(visual_neighbors(gid)%east)+SIZE(visual_neighbors(gid)%south) &
+      +SIZE(visual_neighbors(gid)%north)
+    DO k=1,SIZE(visual_neighbors(gid)%west)
+      IF (visual_neighbors(gid)%west(k)%level_difference<0) fine_to_coarse=fine_to_coarse+1
+    END DO
+    DO k=1,SIZE(visual_neighbors(gid)%east)
+      IF (visual_neighbors(gid)%east(k)%level_difference<0) fine_to_coarse=fine_to_coarse+1
+    END DO
+    DO k=1,SIZE(visual_neighbors(gid)%south)
+      IF (visual_neighbors(gid)%south(k)%level_difference<0) fine_to_coarse=fine_to_coarse+1
+    END DO
+    DO k=1,SIZE(visual_neighbors(gid)%north)
+      IF (visual_neighbors(gid)%north(k)%level_difference<0) fine_to_coarse=fine_to_coarse+1
+    END DO
+  END DO
+  IF (directed_neighbors/=2*visual_connections) &
+    ERROR STOP "Neighbour map does not contain two directed entries per interface connection."
+
+  CALL WriteCellNeighbors(visual_blocks,visual_neighbors, &
+                          "results/visualization_mesh_cell_neighbors.txt")
+  WRITE(*,'(A,I0)') "Directed cell-neighbour records: ",directed_neighbors
+  WRITE(*,'(A,I0)') "Fine-to-coarse neighbour records: ",fine_to_coarse
+  WRITE(*,'(A)') TRIM(message)
   WRITE(*,'(A,I0)') "Compact visualization mesh cells: ",visual_n_global
   WRITE(*,'(A,I0)') "Compact mesh interfaces: ",visual_n_interfaces
   WRITE(*,'(A,I0)') "Compact mesh cell-face connections: ",visual_connections
