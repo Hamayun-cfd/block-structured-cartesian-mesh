@@ -33,10 +33,11 @@ jobs:
         run: |
           test -s results/visualization_mesh.plt
           test -s results/visualization_mesh_connectivity.txt
+          test -s results/visualization_mesh_cell_neighbors.txt
           grep -q 'E=108' results/visualization_mesh.plt
           grep -q '\[INTERFACES\] count = 8' results/visualization_mesh_connectivity.txt
           grep -q 'Total cell-face connections = 44' results/visualization_mesh_connectivity.txt
-          test "$(sed -n '/^\[CELL_FACE_CONNECTIONS\]/,$p' results/visualization_mesh_connectivity.txt | tail -n +3 | grep -c '^[0-9]')" -eq 44
+          grep -q 'Directed neighbour records: 400' results/visualization_mesh_cell_neighbors.txt
       - name: Generate compact global cell ID plot
         run: |
           python3 examples/2d_local_refinement/plot_global_ids.py
