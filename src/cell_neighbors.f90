@@ -106,15 +106,49 @@ CONTAINS
     item%j=nj
     item%x_center=blocks(neighbor_block)%xc(ni,nj)
     item%y_center=blocks(neighbor_block)%yc(ni,nj)
+    item%center_dx=item%x_center-blocks(current_block)%xc(i,j)
+    item%center_dy=item%y_center-blocks(current_block)%yc(i,j)
     item%overlap_length=overlap
 
-    IF (face==WEST .OR. face==EAST) THEN
+    xlo=MAX(blocks(current_block)%xmin+REAL(i-1,dp)*blocks(current_block)%dx, &
+            blocks(neighbor_block)%xmin+REAL(ni-1,dp)*blocks(neighbor_block)%dx)
+    xhi=MIN(blocks(current_block)%xmin+REAL(i,dp)*blocks(current_block)%dx, &
+            blocks(neighbor_block)%xmin+REAL(ni,dp)*blocks(neighbor_block)%dx)
+    ylo=MAX(blocks(current_block)%ymin+REAL(j-1,dp)*blocks(current_block)%dy, &
+            blocks(neighbor_block)%ymin+REAL(nj-1,dp)*blocks(neighbor_block)%dy)
+    yhi=MIN(blocks(current_block)%ymin+REAL(j,dp)*blocks(current_block)%dy, &
+            blocks(neighbor_block)%ymin+REAL(nj,dp)*blocks(neighbor_block)%dy)
+
+    SELECT CASE(face)
+    CASE(WEST)
       item%face_fraction=overlap/blocks(current_block)%dy
-      item%normal_distance=ABS(blocks(neighbor_block)%xc(ni,nj)-blocks(current_block)%xc(i,j))
-    ELSE
+      item%normal_distance=ABS(item%center_dx)
+      item%face_center_x=blocks(current_block)%xmin+REAL(i-1,dp)*blocks(current_block)%dx
+      item%face_center_y=0.5_dp*(ylo+yhi)
+      item%normal_x=-1.0_dp
+      item%tangential_offset=item%center_dy
+    CASE(EAST)
+      item%face_fraction=overlap/blocks(current_block)%dy
+      item%normal_distance=ABS(item%center_dx)
+      item%face_center_x=blocks(current_block)%xmin+REAL(i,dp)*blocks(current_block)%dx
+      item%face_center_y=0.5_dp*(ylo+yhi)
+      item%normal_x=1.0_dp
+      item%tangential_offset=item%center_dy
+    CASE(SOUTH)
       item%face_fraction=overlap/blocks(current_block)%dx
-      item%normal_distance=ABS(blocks(neighbor_block)%yc(ni,nj)-blocks(current_block)%yc(i,j))
-    END IF
+      item%normal_distance=ABS(item%center_dy)
+      item%face_center_x=0.5_dp*(xlo+xhi)
+      item%face_center_y=blocks(current_block)%ymin+REAL(j-1,dp)*blocks(current_block)%dy
+      item%normal_y=-1.0_dp
+      item%tangential_offset=item%center_dx
+    CASE(NORTH)
+      item%face_fraction=overlap/blocks(current_block)%dx
+      item%normal_distance=ABS(item%center_dy)
+      item%face_center_x=0.5_dp*(xlo+xhi)
+      item%face_center_y=blocks(current_block)%ymin+REAL(j,dp)*blocks(current_block)%dy
+      item%normal_y=1.0_dp
+      item%tangential_offset=item%center_dx
+    END SELECT
 
     cursor(gid,face)=cursor(gid,face)+1
     SELECT CASE(face)
