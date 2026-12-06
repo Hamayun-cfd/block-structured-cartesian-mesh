@@ -119,7 +119,7 @@ CONTAINS
 
     n_promoted=0
     IF (cfg%auto_balance) CALL BalanceTileLevels(tile_levels,xcuts,ycuts, &
-      cfg%xmin,cfg%ymin,dx0,dy0,n_promoted)
+      cfg%xmin,cfg%ymin,dx0,dy0,cfg%refinement_ratio,n_promoted)
 
     max_rect=nxtile*nytile
     ALLOCATE(rects(max_rect))
@@ -203,13 +203,15 @@ CONTAINS
 
 
 
-  SUBROUTINE BalanceTileLevels(levels,xcuts,ycuts,xmin,ymin,dx0,dy0,n_promoted)
-    INTEGER, INTENT(INOUT) :: levels(:,:)
-    REAL(dp), INTENT(IN) :: xcuts(:),ycuts(:),xmin,ymin,dx0,dy0
+  SUBROUTINE BalanceTileLevels(levels,xcuts,ycuts,xmin,ymin,dx0,dy0,ratio,n_promoted)
+    INTEGER, ALLOCATABLE, INTENT(INOUT) :: levels(:,:)
+    REAL(dp), ALLOCATABLE, INTENT(INOUT) :: xcuts(:),ycuts(:)
+    REAL(dp), INTENT(IN) :: xmin,ymin,dx0,dy0
+    INTEGER, INTENT(IN) :: ratio
     INTEGER, INTENT(OUT) :: n_promoted
     INTEGER :: i,j,nx,ny,coarse_i,coarse_j,coarse_level,fine_level
     INTEGER, ALLOCATABLE :: initial_levels(:,:)
-    LOGICAL :: changed
+    LOGICAL :: changed,promoted
     REAL(dp) :: cell_area,promoted_area
 
     nx=SIZE(levels,1)
@@ -219,12 +221,14 @@ CONTAINS
     n_promoted=0
     changed=.TRUE.
 
-    ! Cell-based 2:1 closure. The coordinate cuts include the base-grid
-    ! boundaries, so every level-0 tile portion belongs to one base cell.
-    ! When a level jump is detected, promote all portions of that single
-    ! coarse cell, not the complete rectangular tile or an entire strip.
+    ! Localized level-aware 2:1 closure. When a level jump is found, the
+    ! coarse-side cell is identified using that cell's own refinement-level
+    ! spacing. Its boundaries are inserted into the tile cuts before all
+    ! portions of that coarse cell at the source level are promoted.
     DO WHILE (changed)
       changed=.FALSE.
+      nx=SIZE(levels,1)
+      ny=SIZE(levels,2)
 
       DO j=1,ny
         DO i=1,nx-1
@@ -240,11 +244,17 @@ CONTAINS
             coarse_level=levels(i+1,j)
             fine_level=levels(i,j)
           END IF
-          CALL PromoteBaseCell(levels,xcuts,ycuts,coarse_i,coarse_j, &
-            xmin,ymin,dx0,dy0,fine_level-1,coarse_level,changed)
+          CALL PromoteLevelCell(levels,xcuts,ycuts,coarse_i,coarse_j, &
+            xmin,ymin,dx0,dy0,ratio,fine_level-1,coarse_level,promoted)
+          changed=promoted
+          EXIT
         END DO
+        IF (changed) EXIT
       END DO
+      IF (changed) CYCLE
 
+      nx=SIZE(levels,1)
+      ny=SIZE(levels,2)
       DO j=1,ny-1
         DO i=1,nx
           IF (ABS(levels(i,j)-levels(i,j+1))<=1) CYCLE
@@ -259,19 +269,21 @@ CONTAINS
             coarse_level=levels(i,j+1)
             fine_level=levels(i,j)
           END IF
-          CALL PromoteBaseCell(levels,xcuts,ycuts,coarse_i,coarse_j, &
-            xmin,ymin,dx0,dy0,fine_level-1,coarse_level,changed)
+          CALL PromoteLevelCell(levels,xcuts,ycuts,coarse_i,coarse_j, &
+            xmin,ymin,dx0,dy0,ratio,fine_level-1,coarse_level,promoted)
+          changed=promoted
+          EXIT
         END DO
+        IF (changed) EXIT
       END DO
     END DO
 
-    ! Count the promoted area in units of the original level-0 cell area.
-    ! This reports a cell-equivalent count even if region boundaries split
-    ! an original coarse cell into multiple atomic tile portions.
+    ! Report the amount of promoted area in level-0 cell equivalents.
     promoted_area=0.0_dp
-    DO j=1,ny
-      DO i=1,nx
-        IF (levels(i,j)<=initial_levels(i,j)) CYCLE
+    DO j=1,SIZE(levels,2)
+      DO i=1,SIZE(levels,1)
+        IF (levels(i,j)<=InitialLevelAt(initial_levels,xcuts,ycuts, &
+            xmin,ymin,dx0,dy0,ratio,xcuts(i),ycuts(j))) CYCLE
         cell_area=(xcuts(i+1)-xcuts(i))*(ycuts(j+1)-ycuts(j))
         promoted_area=promoted_area+cell_area/(dx0*dy0)
       END DO
@@ -280,33 +292,124 @@ CONTAINS
   END SUBROUTINE BalanceTileLevels
 
 
-  SUBROUTINE PromoteBaseCell(levels,xcuts,ycuts,ci,cj,xmin,ymin,dx0,dy0, &
-                             target_level,source_level,changed)
-    INTEGER, INTENT(INOUT) :: levels(:,:)
-    REAL(dp), INTENT(IN) :: xcuts(:),ycuts(:),xmin,ymin,dx0,dy0
-    INTEGER, INTENT(IN) :: ci,cj,target_level,source_level
-    LOGICAL, INTENT(INOUT) :: changed
-    INTEGER :: i,j,cell_i,cell_j,selected_i,selected_j
-    REAL(dp) :: xmid,ymid
+  SUBROUTINE PromoteLevelCell(levels,xcuts,ycuts,ci,cj,xmin,ymin,dx0,dy0, &
+                              ratio,target_level,source_level,changed)
+    INTEGER, ALLOCATABLE, INTENT(INOUT) :: levels(:,:)
+    REAL(dp), ALLOCATABLE, INTENT(INOUT) :: xcuts(:),ycuts(:)
+    INTEGER, INTENT(IN) :: ci,cj,ratio,target_level,source_level
+    REAL(dp), INTENT(IN) :: xmin,ymin,dx0,dy0
+    LOGICAL, INTENT(OUT) :: changed
+    INTEGER, ALLOCATABLE :: old_levels(:,:),new_levels(:,:)
+    REAL(dp), ALLOCATABLE :: old_xcuts(:),old_ycuts(:)
+    INTEGER :: i,j,old_i,old_j,nx,ny,cell_i,cell_j
+    REAL(dp) :: xmid,ymid,dx_level,dy_level,xlo,xhi,ylo,yhi,tol
+    LOGICAL :: cuts_changed
+
+    changed=.FALSE.
+    tol=1.0E-10_dp*MAX(1.0_dp,ABS(xmin),ABS(ymin), &
+      ABS(xcuts(SIZE(xcuts))),ABS(ycuts(SIZE(ycuts))))
+    dx_level=dx0/REAL(ratio,dp)**source_level
+    dy_level=dy0/REAL(ratio,dp)**source_level
 
     xmid=0.5_dp*(xcuts(ci)+xcuts(ci+1))
     ymid=0.5_dp*(ycuts(cj)+ycuts(cj+1))
-    selected_i=INT(FLOOR((xmid-xmin)/dx0))
-    selected_j=INT(FLOOR((ymid-ymin)/dy0))
+    cell_i=INT(FLOOR((xmid-xmin)/dx_level))
+    cell_j=INT(FLOOR((ymid-ymin)/dy_level))
+    xlo=xmin+REAL(cell_i,dp)*dx_level
+    xhi=MIN(xlo+dx_level,xcuts(SIZE(xcuts)))
+    ylo=ymin+REAL(cell_j,dp)*dy_level
+    yhi=MIN(ylo+dy_level,ycuts(SIZE(ycuts)))
 
+    ! Preserve the current tile labels while introducing the four boundaries
+    ! of this level-specific coarse cell. Only local cuts are added.
+    ALLOCATE(old_levels, SOURCE=levels)
+    ALLOCATE(old_xcuts, SOURCE=xcuts)
+    ALLOCATE(old_ycuts, SOURCE=ycuts)
+    cuts_changed=.FALSE.
+    CALL AddCoordinateCut(xcuts,xlo,tol,cuts_changed)
+    CALL AddCoordinateCut(xcuts,xhi,tol,cuts_changed)
+    CALL AddCoordinateCut(ycuts,ylo,tol,cuts_changed)
+    CALL AddCoordinateCut(ycuts,yhi,tol,cuts_changed)
+
+    IF (cuts_changed) THEN
+      nx=SIZE(xcuts)-1
+      ny=SIZE(ycuts)-1
+      ALLOCATE(new_levels(nx,ny))
+      DO j=1,ny
+        ymid=0.5_dp*(ycuts(j)+ycuts(j+1))
+        old_j=FindContainingInterval(old_ycuts,ymid)
+        DO i=1,nx
+          xmid=0.5_dp*(xcuts(i)+xcuts(i+1))
+          old_i=FindContainingInterval(old_xcuts,xmid)
+          new_levels(i,j)=old_levels(old_i,old_j)
+        END DO
+      END DO
+      CALL MOVE_ALLOC(new_levels,levels)
+    END IF
+
+    ! Promote only the portions of this level-specific cell that currently
+    ! carry the coarse source level. Finer embedded regions remain untouched.
     DO j=1,SIZE(levels,2)
+      ymid=0.5_dp*(ycuts(j)+ycuts(j+1))
+      IF (ymid<ylo-tol .OR. ymid>yhi+tol) CYCLE
       DO i=1,SIZE(levels,1)
         IF (levels(i,j)/=source_level) CYCLE
         xmid=0.5_dp*(xcuts(i)+xcuts(i+1))
-        ymid=0.5_dp*(ycuts(j)+ycuts(j+1))
-        cell_i=INT(FLOOR((xmid-xmin)/dx0))
-        cell_j=INT(FLOOR((ymid-ymin)/dy0))
-        IF (cell_i/=selected_i .OR. cell_j/=selected_j) CYCLE
+        IF (xmid<xlo-tol .OR. xmid>xhi+tol) CYCLE
         levels(i,j)=target_level
         changed=.TRUE.
       END DO
     END DO
-  END SUBROUTINE PromoteBaseCell
+  END SUBROUTINE PromoteLevelCell
+
+
+  SUBROUTINE AddCoordinateCut(values,value,tol,changed)
+    REAL(dp), ALLOCATABLE, INTENT(INOUT) :: values(:)
+    REAL(dp), INTENT(IN) :: value,tol
+    LOGICAL, INTENT(INOUT) :: changed
+    REAL(dp), ALLOCATABLE :: work(:),compact(:)
+    INTEGER :: n,nunique
+
+    IF (ANY(ABS(values-value)<=tol)) RETURN
+    n=SIZE(values)
+    ALLOCATE(work(n+1))
+    work(1:n)=values
+    work(n+1)=value
+    nunique=n+1
+    CALL SortUnique(work,nunique,tol)
+    ALLOCATE(compact(nunique))
+    compact=work(1:nunique)
+    CALL MOVE_ALLOC(compact,values)
+    changed=.TRUE.
+  END SUBROUTINE AddCoordinateCut
+
+
+  PURE INTEGER FUNCTION FindContainingInterval(cuts,value) RESULT(index)
+    REAL(dp), INTENT(IN) :: cuts(:),value
+    INTEGER :: k
+    index=SIZE(cuts)-1
+    DO k=1,SIZE(cuts)-1
+      IF (value>=cuts(k) .AND. value<=cuts(k+1)) THEN
+        index=k
+        RETURN
+      END IF
+    END DO
+  END FUNCTION FindContainingInterval
+
+
+  PURE INTEGER FUNCTION InitialLevelAt(initial_levels,xcuts,ycuts,xmin,ymin,dx0,dy0, &
+                                        ratio,xleft,yleft) RESULT(level)
+    INTEGER, INTENT(IN) :: initial_levels(:,:)
+    REAL(dp), INTENT(IN) :: xcuts(:),ycuts(:),xmin,ymin,dx0,dy0,xleft,yleft
+    INTEGER, INTENT(IN) :: ratio
+    INTEGER :: i,j
+    REAL(dp) :: xmid,ymid
+    xmid=xleft+0.5_dp*dx0/REAL(ratio,dp)**0
+    ymid=yleft+0.5_dp*dy0/REAL(ratio,dp)**0
+    i=FindContainingInterval(xcuts,xmid)
+    j=FindContainingInterval(ycuts,ymid)
+    level=initial_levels(i,j)
+  END FUNCTION InitialLevelAt
 
 
   SUBROUTINE ValidateRefinementTransitions(blocks,interfaces,ok,message)
