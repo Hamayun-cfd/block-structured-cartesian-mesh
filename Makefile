@@ -10,10 +10,11 @@ AUTO_TARGET = $(BUILD_DIR)/automatic_decomposition
 EMBEDDED_TARGET = $(BUILD_DIR)/embedded_coarse_patch
 MULTI_TARGET = $(BUILD_DIR)/multiple_separate_regions
 ORIENTED_TARGET = $(BUILD_DIR)/oriented_refinement_regions
+STAGGERED_TARGET = $(BUILD_DIR)/staggered_refinement_regions
 ID_PLOT = examples/2d_local_refinement/plot_global_ids.py
 AUTO_PLOT = examples/automatic_decomposition/plot_mesh_diagnostics.py
 
-.PHONY: all run test auto plot plot-auto embedded plot-embedded multiple-regions plot-multiple-regions oriented-regions plot-oriented-regions clean
+.PHONY: all run test auto plot plot-auto embedded plot-embedded multiple-regions plot-multiple-regions oriented-regions plot-oriented-regions staggered-regions plot-staggered-regions clean
 
 all: $(TARGET)
 
@@ -38,6 +39,10 @@ $(MULTI_TARGET): src/mesh_types.f90 src/cell_neighbors.f90 src/mesh_decompositio
 	$(FC) $(FFLAGS) -J$(BUILD_DIR) -I$(BUILD_DIR) $^ -o $@
 
 $(ORIENTED_TARGET): src/mesh_types.f90 src/cell_neighbors.f90 src/mesh_decomposition.f90 examples/oriented_refinement_regions/main.f90
+	mkdir -p $(BUILD_DIR) $(RESULTS_DIR)
+	$(FC) $(FFLAGS) -J$(BUILD_DIR) -I$(BUILD_DIR) $^ -o $@
+
+$(STAGGERED_TARGET): src/mesh_types.f90 src/cell_neighbors.f90 src/mesh_decomposition.f90 examples/staggered_refinement_regions/main.f90
 	mkdir -p $(BUILD_DIR) $(RESULTS_DIR)
 	$(FC) $(FFLAGS) -J$(BUILD_DIR) -I$(BUILD_DIR) $^ -o $@
 
@@ -79,6 +84,13 @@ oriented-regions: $(ORIENTED_TARGET)
 
 plot-oriented-regions: oriented-regions
 	$(PYTHON) $(AUTO_PLOT) results/oriented_regions.plt results/oriented_regions_refinement.png --report results/oriented_regions_diagnostics.txt
+
+staggered-regions: $(STAGGERED_TARGET)
+	mkdir -p $(RESULTS_DIR)
+	./$(STAGGERED_TARGET)
+
+plot-staggered-regions: staggered-regions
+	$(PYTHON) $(AUTO_PLOT) results/staggered_regions.plt results/staggered_regions_refinement.png --report results/staggered_regions_diagnostics.txt
 
 clean:
 	rm -rf $(BUILD_DIR) $(RESULTS_DIR)/*.vtk $(RESULTS_DIR)/*.plt $(RESULTS_DIR)/*.png $(RESULTS_DIR)/*_connectivity.txt $(RESULTS_DIR)/*_cell_neighbors.txt $(RESULTS_DIR)/automatic_mesh_diagnostics.txt *.mod
