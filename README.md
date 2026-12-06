@@ -16,6 +16,7 @@ The initial implementation is 2D and is intended as the foundation for a later 3
 - Face-overlap lengths for conservative interface operations.
 - Geometric validation for block bounds, interior overlap, and domain coverage.
 - VTK legacy unstructured-grid output for visualization.
+- Tecplot ASCII `.plt` output with one finite-element zone per block, nodal coordinates, and cell-centred block, refinement-level, and global-cell identifiers.
 
 The current example is a non-overlapping five-block tiling: four coarse blocks surround one level-1 refined rectangular patch. It deliberately starts with one refinement patch so that geometry and connectivity can be tested before adding arbitrary nested-region decomposition.
 
@@ -28,7 +29,7 @@ make
 make run
 ```
 
-The executable reports block and interface counts and writes `results/mesh.vtk`. Open that file with ParaView to inspect the mesh and the refinement-level cell data.
+The executable reports block and interface counts and writes `results/mesh.vtk` and `results/mesh.plt`. Open the VTK file in ParaView or the PLT file in Tecplot. The Tecplot file contains one `FEQUADRILATERAL` zone per block; coordinates are nodal, while block ID, refinement level, and global cell ID are cell-centred.
 
 To remove generated files:
 
