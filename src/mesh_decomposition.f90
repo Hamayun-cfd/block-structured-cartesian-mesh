@@ -146,6 +146,7 @@ CONTAINS
         DO r=1,nrect
           IF (.NOT.rects(r)%active) CYCLE
           IF (rects(r)%level/=level) CYCLE
+          IF (rects(r)%balance_added.NEQV.tile_balanced(run_start,j)) CYCLE
           IF (ABS(rects(r)%xmin-xcuts(run_start))>tol) CYCLE
           IF (ABS(rects(r)%xmax-xcuts(run_end+1))>tol) CYCLE
           IF (ABS(rects(r)%ymax-ycuts(j))>tol) CYCLE
