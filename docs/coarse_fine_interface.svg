@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="900" viewBox="0 0 1100 900">
+<defs>
+  <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1769aa"/></marker>
+  <marker id="dimarrow" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#555"/></marker>
+  <style>
+    .label{font: 20px Arial,sans-serif;fill:#20252b}
+    .small{font:17px Arial,sans-serif;fill:#333}
+    .cell{stroke:#263746;stroke-width:3}
+    .center{fill:#20252b}
+    .dash{stroke:#1769aa;stroke-width:3;stroke-dasharray:9 7;fill:none;marker-end:url(#arrow)}
+  </style>
+</defs>
+<rect width="1100" height="900" fill="#fff"/>
+<text x="550" y="55" text-anchor="middle" font-family="Arial" font-size="30" font-weight="bold" fill="#172b3a">Coarse–fine cell-face connectivity (2:1 refinement)</text>
+<text x="550" y="90" text-anchor="middle" class="small">Actual compact-mesh example: coarse cell 20 connected to fine cells 85 and 86</text>
+
+<!-- Fine cells -->
+<rect class="cell" x="350" y="220" width="200" height="200" fill="#d9ecff"/>
+<rect class="cell" x="550" y="220" width="200" height="200" fill="#d9ecff"/>
+<text x="450" y="285" text-anchor="middle" class="label" font-weight="bold">Fine cell 85</text>
+<text x="450" y="315" text-anchor="middle" class="small">Block 5, level 1</text>
+<text x="450" y="345" text-anchor="middle" class="small">centre (−0.75, −0.75)</text>
+<text x="650" y="285" text-anchor="middle" class="label" font-weight="bold">Fine cell 86</text>
+<text x="650" y="315" text-anchor="middle" class="small">Block 5, level 1</text>
+<text x="650" y="345" text-anchor="middle" class="small">centre (−0.25, −0.75)</text>
+
+<!-- Coarse cell -->
+<rect class="cell" x="350" y="420" width="400" height="400" fill="#f5e5c8"/>
+<text x="550" y="590" text-anchor="middle" class="label" font-weight="bold">Coarse cell 20</text>
+<text x="550" y="625" text-anchor="middle" class="small">Block 1, level 0</text>
+<text x="550" y="660" text-anchor="middle" class="small">centre (−0.5, −1.5)</text>
+
+<!-- Cell centres -->
+<circle cx="550" cy="620" r="7" class="center"/>
+<circle cx="450" cy="320" r="7" class="center"/>
+<circle cx="650" cy="320" r="7" class="center"/>
+
+<!-- centre displacement vectors -->
+<path d="M550 620 L450 320" class="dash"/>
+<path d="M550 620 L650 320" class="dash"/>
+<text x="390" y="490" class="small" fill="#1769aa">Δx = −0.25</text>
+<text x="390" y="515" class="small" fill="#1769aa">Δy = +0.75</text>
+<text x="675" y="490" class="small" fill="#1769aa">Δx = +0.25</text>
+<text x="675" y="515" class="small" fill="#1769aa">Δy = +0.75</text>
+
+<!-- shared face segments and normals -->
+<line x1="350" y1="420" x2="550" y2="420" stroke="#16834a" stroke-width="9"/>
+<line x1="550" y1="420" x2="750" y2="420" stroke="#16834a" stroke-width="9"/>
+<path d="M450 420 L450 155" stroke="#1769aa" stroke-width="4" fill="none" marker-end="url(#arrow)"/>
+<path d="M650 420 L650 155" stroke="#1769aa" stroke-width="4" fill="none" marker-end="url(#arrow)"/>
+<text x="465" y="175" class="small" fill="#1769aa">n = (0, 1)</text>
+<text x="665" y="175" class="small" fill="#1769aa">n = (0, 1)</text>
+
+<!-- overlap dimensions -->
+<line x1="350" y1="440" x2="550" y2="440" stroke="#555" stroke-width="2" marker-start="url(#dimarrow)" marker-end="url(#dimarrow)"/>
+<line x1="550" y1="440" x2="750" y2="440" stroke="#555" stroke-width="2" marker-start="url(#dimarrow)" marker-end="url(#dimarrow)"/>
+<text x="450" y="468" text-anchor="middle" class="small">overlap = 0.5</text>
+<text x="650" y="468" text-anchor="middle" class="small">overlap = 0.5</text>
+
+<!-- annotations -->
+<text x="550" y="855" text-anchor="middle" class="label" font-weight="bold">Coarse NORTH face: total length = 1.0</text>
+<text x="550" y="883" text-anchor="middle" class="small">Two fine-face segments cover the coarse face: 0.5 + 0.5 = 1.0</text>
+</svg>
