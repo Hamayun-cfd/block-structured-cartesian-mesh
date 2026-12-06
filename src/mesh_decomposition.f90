@@ -215,7 +215,7 @@ CONTAINS
     INTEGER, ALLOCATABLE :: initial_levels(:,:)
     REAL(dp), ALLOCATABLE :: initial_xcuts(:),initial_ycuts(:)
     LOGICAL :: changed,promoted
-    REAL(dp) :: cell_area,promoted_area
+    REAL(dp) :: cell_area,promoted_area,xmid,ymid
 
     nx=SIZE(levels,1)
     ny=SIZE(levels,2)
