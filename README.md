@@ -18,7 +18,8 @@ The initial implementation is 2D and is intended as the foundation for a later 3
 - VTK legacy unstructured-grid output for visualization.
 - Tecplot ASCII `.plt` output as one unified unstructured finite-element zone. Coincident vertices on block interfaces are merged into unique global nodes. Two files are written: `mesh.plt` includes cell-centred block, refinement-level, and global-cell identifiers; `mesh_geometry.plt` contains only nodal coordinates and element connectivity.
 - A compact five-block documentation mesh (108 cells) that preserves the same block topology and 2:1 coarse-to-fine spacing ratio, with readable global-cell-ID labels.
-- A detailed connectivity report containing block metadata, interface summaries, and every cell-to-cell face connection, including global cell IDs and overlap lengths.
+- A detailed block-interface report containing block metadata, interface summaries, and every inter-block face connection.
+- A complete face-sharing cell-neighbour map, including same-block and inter-block neighbours, refinement-level relationships, face geometry, overlap fractions, and cell-centre distances.
 
 The current example is a non-overlapping five-block tiling: four coarse blocks surround one level-1 refined rectangular patch. It deliberately starts with one refinement patch so that geometry and connectivity can be tested before adding arbitrary nested-region decomposition.
 
@@ -80,6 +81,7 @@ Generated documentation outputs:
 - `results/visualization_mesh.plt`: compact unified Tecplot mesh with block ID, refinement level, and global cell ID.
 - `results/visualization_mesh_connectivity.txt`: complete block and interface connectivity report, including all 44 cell-face connections and their overlap lengths.
 - `results/compact_mesh_global_cell_ids.png`: compact mesh visualization with readable global cell IDs.
+- `results/visualization_mesh_cell_neighbors.txt`: complete directed face-neighbour map for all 108 cells, including intra-block and inter-block neighbours.
 
 ### Compact mesh and global cell IDs
 
@@ -168,6 +170,65 @@ Each interface lists the adjacent faces and the number of cell-face connections.
 
 </details>
 
+### Cell-to-cell face-neighbour map
+
+The neighbour map is built from structured cell adjacency within each block and the existing block-interface connectivity. It therefore covers both internal block neighbours and neighbours across block boundaries. Only face-sharing neighbours are included; diagonal neighbours are deliberately excluded.
+
+For every cell, four directional lists are available: WEST, EAST, SOUTH, and NORTH. A direction can contain:
+- Zero neighbours at a boundary face.
+- One neighbour for a same-level connection.
+- Multiple neighbours when a coarse face touches several fine faces.
+
+The compact mesh has **400 directed neighbour records**, representing 200 unique undirected cell-face connections. The report includes reciprocal records so that each cell can independently access its neighbours.
+
+**Refinement relationship**
+
+The map stores
+
+\[
+\Delta L = L_{\mathrm{neighbour}} - L_{\mathrm{current}}.
+\]
+
+| Value | Interpretation |
+|---:|---|
+| \(\Delta L=0\) | Same-level neighbour |
+| \(\Delta L>0\) | Neighbour is finer |
+| \(\Delta L<0\) | Neighbour is coarser |
+
+There are 20 directed fine-to-coarse neighbour records in this compact example. For a coarse cell face adjacent to two fine cells, the coarse cell has two entries in that directional list; each fine cell has one reciprocal entry pointing back to the coarse cell.
+
+**Geometric information available for each neighbour**
+
+| Field | Meaning | Potential IBM use |
+|---|---|---|
+| Global cell ID | Unique ID of the neighbour | Fast cell lookup |
+| Block ID and refinement level | Neighbour's block metadata | Block and AMR-level identification |
+| Local cell ID and \((i,j)\) | Structured index inside the neighbour block | Local array access |
+| Neighbour cell centre \((x,y)\) | Physical centre coordinates | Interpolation stencil geometry |
+| Centre displacement \((\Delta x,\Delta y)\) | Neighbour centre minus current centre | Directional stencil construction |
+| Face centre \((x_f,y_f)\) | Centre of the shared face segment | Face-based interpolation and flux operations |
+| Outward normal \((n_x,n_y)\) | Unit normal pointing out of the current cell | Flux orientation and face operations |
+| Tangential offset | Centre displacement along the face | Nonconforming-interface interpolation |
+| Overlap length | Length of the shared face segment | Conservative flux aggregation |
+| Face fraction | Overlap divided by current cell face length | Coarse/fine face coverage |
+| Normal distance | Cell-centre separation normal to the face | Gradient and interpolation calculations |
+
+**Boundary interpretation:** `NO_NEIGHBOR` means that no face-sharing cell was found in that direction. In the present complete domain tiling, these are the outer physical-domain faces. Explicit boundary-condition types (inlet, outlet, wall, symmetry, etc.) are a separate feature planned for a later stage.
+
+**IBM relevance and current scope**
+
+This map provides the topological and geometric information needed to start constructing block-aware stencils and to identify cells across coarse-fine interfaces. It is not yet a ghost-cell map or an interpolation/restriction operator. Those should be implemented separately so that the mesh topology remains independent of the numerical method.
+
+For an IBM implementation, the next layer can use this map to:
+1. Locate cells and their face-connected neighbours without searching all blocks.
+2. Obtain cell-centre displacements, face centres, normals, and overlap lengths.
+3. Identify whether a stencil crosses a refinement-level transition.
+4. Construct level-aware interpolation or restriction weights.
+5. Build ghost-cell and halo-exchange addressing on top of the same global IDs.
+
+**Complete neighbour data:** [View `visualization_mesh_cell_neighbors.txt`](results/visualization_mesh_cell_neighbors.txt).
+
+
 The executable reports block and interface counts and writes `results/mesh.vtk`, `results/mesh.plt`, and `results/mesh_geometry.plt`. Both Tecplot files contain exactly one `FEQUADRILATERAL` zone for the complete domain, with shared block-interface nodes merged. The metadata file contains cell-centred block ID, refinement level, and global cell ID. The geometry-only file contains just the nodal X/Y coordinates and element connectivity.
 
 To remove generated files:
@@ -181,6 +242,7 @@ make clean
 ```text
 src/
   mesh_types.f90
+  cell_neighbors.f90
 examples/
   2d_local_refinement/
     main.f90
