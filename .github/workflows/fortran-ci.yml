@@ -51,6 +51,21 @@ jobs:
           grep -q 'Area coverage check: PASS' results/oriented_regions_diagnostics.txt
           grep -q 'Global-ID uniqueness check: PASS' results/oriented_regions_diagnostics.txt
           grep -q 'Level 2:' results/oriented_regions_diagnostics.txt
+      - name: Run staggered adjacent refinement regions
+        run: make staggered-regions
+      - name: Check staggered-region outputs
+        run: |
+          test -s results/staggered_regions.vtk
+          test -s results/staggered_regions.plt
+          test -s results/staggered_regions_connectivity.txt
+          test -s results/staggered_regions_cell_neighbors.txt
+      - name: Plot staggered adjacent refinement regions
+        run: |
+          make plot-staggered-regions
+          test -s results/staggered_regions_refinement.png
+          grep -q 'Area coverage check: PASS' results/staggered_regions_diagnostics.txt
+          grep -q 'Global-ID uniqueness check: PASS' results/staggered_regions_diagnostics.txt
+          grep -q 'Level 2:' results/staggered_regions_diagnostics.txt
       - name: Check nested automatic-decomposition outputs
         run: |
           test -s results/automatic_mesh.vtk
