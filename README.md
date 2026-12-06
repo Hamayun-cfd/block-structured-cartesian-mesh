@@ -84,6 +84,54 @@ The generator returns only the active, non-overlapping leaf-cell tiling. Covered
 - Region boundaries aligned with the immediate coarser-level grid.
 - Full-domain coverage by non-overlapping generated blocks.
 
+## Multiple and differently oriented refinement regions
+
+Two additional standalone examples exercise multiple level-1 patches, independent nested level-2 patches, and horizontal/vertical rectangular layouts. Both use the existing axis-aligned `RefinementRegionType` representation and the automatic face-based 2:1 balance closure. They do not change the decomposition algorithm.
+
+### Multiple separated regions
+
+This case uses a `[0,20] x [0,12]` domain with a `40 x 24` base grid and refinement ratio 2. Two disjoint level-1 patches are prescribed, each with its own nested level-2 patch:
+
+- Level 1: `[2,7] x [2,8]` and `[12,17] x [2,8]`.
+- Level 2: `[3,5] x [3,5]` and `[13,15] x [5,7]`.
+
+Build and run:
+
+```bash
+make multiple-regions
+```
+
+Generate the refinement plot and diagnostic report:
+
+```bash
+make plot-multiple-regions
+```
+
+The example validates domain coverage, global cell numbering, block connectivity, 2:1 refinement transitions, and the cell-neighbour map. Outputs use the `multiple_regions` prefix in `results/`.
+
+### Horizontal and vertical regions
+
+This case uses the same domain, base-grid resolution, and refinement ratio. It contains one horizontally elongated and one vertically elongated level-1 patch, each with a nested level-2 region:
+
+- Horizontal level 1: `[2,10] x [4,7]`.
+- Horizontal level 2: `[4,8] x [4.5,6.5]`.
+- Vertical level 1: `[13,16] x [1,11]`.
+- Vertical level 2: `[13.5,15.5] x [3,9]`.
+
+Build and run:
+
+```bash
+make oriented-regions
+```
+
+Generate the refinement plot and diagnostic report:
+
+```bash
+make plot-oriented-regions
+```
+
+The rectangles are horizontal and vertical but remain axis-aligned. Arbitrarily rotated refinement regions are not supported by the current Cartesian rectangular-region generator. Outputs use the `oriented_regions` prefix in `results/`.
+
 ### Embedded coarser patch test case
 
 A standalone test case demonstrates a level-1 patch embedded inside a level-2 region. The inner patch overrides the enclosing region, so the active mesh contains a coarser island surrounded by finer cells.
