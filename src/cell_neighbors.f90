@@ -1,5 +1,4 @@
 MODULE cell_neighbors
-  USE, INTRINSIC :: iso_fortran_env, ONLY: real64
   USE mesh_types, ONLY: dp, BlockType, InterfaceType, WEST, EAST, SOUTH, NORTH
   IMPLICIT NONE
   PRIVATE
@@ -73,12 +72,10 @@ CONTAINS
       DO k=1,interfaces(q)%n_connections
         la=interfaces(q)%cell_a(k)
         lb=interfaces(q)%cell_b(k)
-        ga=LocalToGlobal(blocks(ba),la)
-        gb=LocalToGlobal(blocks(bb),lb)
         CALL StoreNeighbor(blocks,ba,la,bb,lb,fa,interfaces(q)%overlap_length(k), &
                            neighbors,cursor)
         CALL StoreNeighbor(blocks,bb,lb,ba,la,fb,interfaces(q)%overlap_length(k), &
-                           neighbors,counts,cursor)
+                           neighbors,cursor)
       END DO
     END DO
   END SUBROUTINE BuildCellNeighbors
@@ -89,7 +86,6 @@ CONTAINS
     INTEGER, INTENT(IN) :: current_block,current_local,neighbor_block,neighbor_local,face
     REAL(dp), INTENT(IN) :: overlap
     TYPE(CellNeighborType), INTENT(INOUT) :: neighbors(:)
-    INTEGER, INTENT(IN) :: counts(:,:)
     INTEGER, INTENT(INOUT) :: cursor(:,:)
     TYPE(NeighborType) :: item
     INTEGER :: gid,ngid,i,j,ni,nj
