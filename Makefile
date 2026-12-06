@@ -54,7 +54,7 @@ embedded: $(EMBEDDED_TARGET)
 	./$(EMBEDDED_TARGET)
 
 plot-embedded: embedded
-	$(PYTHON) $(AUTO_PLOT) results/embedded_coarse_patch.plt results/embedded_coarse_patch_refinement.png --report results/embedded_coarse_patch_diagnostics.txt
+	$(PYTHON) $(AUTO_PLOT) results/embedded_coarse_patch.plt results/embedded_coarse_patch_refinement.png --report results/embedded_coarse_patch_diagnostics.txt --show-embedded-buffer-reference
 
 clean:
 	rm -rf $(BUILD_DIR) $(RESULTS_DIR)/*.vtk $(RESULTS_DIR)/*.plt $(RESULTS_DIR)/*.png $(RESULTS_DIR)/*_connectivity.txt $(RESULTS_DIR)/*_cell_neighbors.txt $(RESULTS_DIR)/automatic_mesh_diagnostics.txt *.mod
