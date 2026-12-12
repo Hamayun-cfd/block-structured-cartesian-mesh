@@ -1,0 +1,188 @@
+name: Fortran build (self-hosted)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-run:
+    # Register a Linux x64 self-hosted runner for this repository first.
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify supported Ubuntu version
+        shell: bash
+        run: |
+          . /etc/os-release
+          echo "Runner OS: $PRETTY_NAME"
+          if [ "${ID:-}" = "ubuntu" ]; then
+            version="${VERSION_ID%%.*}"
+            if [ "$version" -lt 20 ]; then
+              echo "::error::GitHub self-hosted runners require Ubuntu 20.04 or later. Upgrade this machine before registering it."
+              exit 1
+            fi
+          fi
+
+      - name: Install GNU Fortran and plotting dependencies
+        shell: bash
+        run: |
+          if ! command -v gfortran >/dev/null || ! command -v make >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y gfortran make
+          fi
+          if ! python3 -c "import numpy, matplotlib" >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y python3-numpy python3-matplotlib
+          fi
+          gfortran --version
+          make --version
+          python3 --version
+
+      - name: Build
+        run: make
+
+      - name: Run mesh regression example
+        run: make run
+
+      - name: Test automatic and nested mesh decomposition
+        run: make test
+
+      - name: Run nested automatic-decomposition example
+        run: make auto
+
+      - name: Run multiple separated refinement regions
+        run: make multiple-regions
+
+      - name: Check multiple-region outputs
+        run: |
+          test -s results/multiple_regions.vtk
+          test -s results/multiple_regions.plt
+          test -s results/multiple_regions_connectivity.txt
+          test -s results/multiple_regions_cell_neighbors.txt
+
+      - name: Plot multiple separated refinement regions
+        run: |
+          make plot-multiple-regions
+          test -s results/multiple_regions_refinement.png
+          grep -q 'Area coverage check: PASS' results/multiple_regions_diagnostics.txt
+          grep -q 'Global-ID uniqueness check: PASS' results/multiple_regions_diagnostics.txt
+          grep -q 'Level 2:' results/multiple_regions_diagnostics.txt
+
+      - name: Run horizontal and vertical refinement regions
+        run: make oriented-regions
+
+      - name: Check oriented-region outputs
+        run: |
+          test -s results/oriented_regions.vtk
+          test -s results/oriented_regions.plt
+          test -s results/oriented_regions_connectivity.txt
+          test -s results/oriented_regions_cell_neighbors.txt
+
+      - name: Plot horizontal and vertical refinement regions
+        run: |
+          make plot-oriented-regions
+          test -s results/oriented_regions_refinement.png
+          grep -q 'Area coverage check: PASS' results/oriented_regions_diagnostics.txt
+          grep -q 'Global-ID uniqueness check: PASS' results/oriented_regions_diagnostics.txt
+          grep -q 'Level 2:' results/oriented_regions_diagnostics.txt
+
+      - name: Run staggered adjacent refinement regions
+        run: make staggered-regions
+
+      - name: Check staggered-region outputs
+        run: |
+          test -s results/staggered_regions.vtk
+          test -s results/staggered_regions.plt
+          test -s results/staggered_regions_connectivity.txt
+          test -s results/staggered_regions_cell_neighbors.txt
+
+      - name: Plot staggered adjacent refinement regions
+        run: |
+          make plot-staggered-regions
+          test -s results/staggered_regions_refinement.png
+          grep -q 'Area coverage check: PASS' results/staggered_regions_diagnostics.txt
+          grep -q 'Global-ID uniqueness check: PASS' results/staggered_regions_diagnostics.txt
+          grep -q 'Level 2:' results/staggered_regions_diagnostics.txt
+
+      - name: Run overlapping refinement-region example
+        run: make overlapping-regions
+
+      - name: Check overlapping-region outputs
+        run: |
+          test -s results/overlapping_regions.vtk
+          test -s results/overlapping_regions.plt
+          test -s results/overlapping_regions_connectivity.txt
+          test -s results/overlapping_regions_cell_neighbors.txt
+
+      - name: Plot overlapping refinement regions
+        run: |
+          make plot-overlapping-regions
+          test -s results/overlapping_regions_refinement.png
+          grep -q 'Area coverage check: PASS' results/overlapping_regions_diagnostics.txt
+          grep -q 'Global-ID uniqueness check: PASS' results/overlapping_regions_diagnostics.txt
+          grep -q 'Level 2:' results/overlapping_regions_diagnostics.txt
+
+      - name: Check nested automatic-decomposition outputs
+        run: |
+          test -s results/automatic_mesh.vtk
+          test -s results/automatic_mesh.plt
+          test -s results/automatic_mesh_connectivity.txt
+          test -s results/automatic_mesh_cell_neighbors.txt
+
+      - name: Generate automatic mesh visualization and diagnostics
+        run: make plot-auto
+
+      - name: Check automatic mesh diagnostics
+        run: |
+          test -s results/automatic_mesh_refinement.png
+          test -s results/automatic_mesh_diagnostics.txt
+          grep -q 'Area coverage check: PASS' results/automatic_mesh_diagnostics.txt
+          grep -q 'Global-ID uniqueness check: PASS' results/automatic_mesh_diagnostics.txt
+          grep -q 'Level 2:' results/automatic_mesh_diagnostics.txt
+
+      - name: Check VTK output
+        run: test -s results/mesh.vtk
+
+      - name: Check unified Tecplot outputs
+        run: |
+          test -s results/mesh.plt
+          test -s results/mesh_geometry.plt
+          test "$(grep -c '^ZONE' results/mesh.plt)" -eq 1
+          test "$(grep -c '^ZONE' results/mesh_geometry.plt)" -eq 1
+          grep -q 'E=1728' results/mesh.plt
+          grep -q 'E=1728' results/mesh_geometry.plt
+          grep -q 'VARIABLES = "X" "Y"' results/mesh_geometry.plt
+          ! grep -q 'Block_ID' results/mesh_geometry.plt
+
+      - name: Check compact mesh and connectivity report
+        run: |
+          test -s results/visualization_mesh.plt
+          test -s results/visualization_mesh_connectivity.txt
+          test -s results/visualization_mesh_cell_neighbors.txt
+          grep -q 'E=108' results/visualization_mesh.plt
+          grep -q '\[INTERFACES\] count = 8' results/visualization_mesh_connectivity.txt
+          grep -q 'Total cell-face connections = 44' results/visualization_mesh_connectivity.txt
+          grep -q 'Directed neighbour records: 400' results/visualization_mesh_cell_neighbors.txt
+
+      - name: Generate compact global cell ID plot
+        run: |
+          python3 examples/2d_local_refinement/plot_global_ids.py
+          test -s results/compact_mesh_global_cell_ids.png
+
+      - name: Upload generated mesh results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: block-structured-cartesian-mesh-results-self-hosted
+          path: |
+            results/*.png
+            results/*.txt
+            results/*.vtk
+            results/*.plt
+          if-no-files-found: warn
+          retention-days: 14
