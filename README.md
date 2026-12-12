@@ -159,6 +159,32 @@ make plot-staggered-regions
 
 Outputs use the `staggered_regions` prefix in `results/`. The example validates domain coverage, global cell numbering, block connectivity, 2:1 refinement transitions, and the cell-neighbour map.
 
+### Overlapping same-level and mixed-level refinement regions
+
+This visualization case demonstrates the overlap precedence rules with two partially overlapping level-1 regions and a level-2 region that partially overlaps their intersection. The generated active mesh remains a non-overlapping tiling: the region definitions may overlap, but cells are emitted only once.
+
+For a `[0,8] x [0,8]` domain with an `8 x 8` base grid and refinement ratio 2:
+
+- Level-1 region A: `[1,5] x [1,5]`.
+- Level-1 region B: `[3,7] x [3,7]`.
+- Level-2 region C: `[4,6] x [4,6]`.
+
+The A/B intersection outside C remains level 1. Where C partially overlaps A and B, level 2 takes precedence. The example validates geometric coverage, global cell numbering, block connectivity, 2:1 transitions, and the cell-neighbour map.
+
+Build and run:
+
+```bash
+make overlapping-regions
+```
+
+Generate the mesh plot and diagnostic report:
+
+```bash
+make plot-overlapping-regions
+```
+
+The figure is written to `results/overlapping_regions_refinement.png`; VTK, Tecplot, connectivity, and neighbour-map outputs use the `overlapping_regions` prefix.
+
 ### Embedded coarser patch test case
 
 A standalone test case demonstrates a level-1 patch embedded inside a level-2 region. The inner patch overrides the enclosing region, so the active mesh contains a coarser island surrounded by finer cells.
