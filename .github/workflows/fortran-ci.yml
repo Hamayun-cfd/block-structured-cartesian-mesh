@@ -66,6 +66,21 @@ jobs:
           grep -q 'Area coverage check: PASS' results/staggered_regions_diagnostics.txt
           grep -q 'Global-ID uniqueness check: PASS' results/staggered_regions_diagnostics.txt
           grep -q 'Level 2:' results/staggered_regions_diagnostics.txt
+      - name: Run overlapping refinement-region visualization example
+        run: make overlapping-regions
+      - name: Check overlapping-region outputs
+        run: |
+          test -s results/overlapping_regions.vtk
+          test -s results/overlapping_regions.plt
+          test -s results/overlapping_regions_connectivity.txt
+          test -s results/overlapping_regions_cell_neighbors.txt
+      - name: Plot overlapping refinement regions
+        run: |
+          make plot-overlapping-regions
+          test -s results/overlapping_regions_refinement.png
+          grep -q 'Area coverage check: PASS' results/overlapping_regions_diagnostics.txt
+          grep -q 'Global-ID uniqueness check: PASS' results/overlapping_regions_diagnostics.txt
+          grep -q 'Level 2:' results/overlapping_regions_diagnostics.txt
       - name: Check nested automatic-decomposition outputs
         run: |
           test -s results/automatic_mesh.vtk
